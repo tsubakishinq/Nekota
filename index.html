@@ -521,7 +521,7 @@
       <label>保険区分</label>
       <select id="mInsurance">
         <option value="">未設定</option>
-        <option>協会1</option><option>協会2</option><option>協会3</option>
+        <option value="協会1">大•協</option><option>協会2</option><option>協会3</option>
         <option>組合</option><option>国保</option><option>後期</option>
         <option>自費</option><option>学生</option><option>その他</option>
       </select>
@@ -1706,7 +1706,7 @@ function renderPatients(){
       <div class="patient-card-top">
         <span class="patient-card-num">No.${p.num}</span>
         <span class="patient-card-name">${p.name}</span>
-        ${p.insurance?`<span class="patient-card-insurance">${p.insurance}</span>`:''}
+        ${p.insurance?`<span class="patient-card-insurance">${p.insurance==='協会1'?'大•協':p.insurance}</span>`:''}
       ${p.freq&&p.freq!=='auto'?`<span style="font-size:10px;background:#f0e6ff;color:#8e44ad;border-radius:4px;padding:2px 6px;font-weight:700">${{high:'多め',normal:'普通',low:'少なめ'}[p.freq]||''}</span>`:''}
       </div>
       <div class="month-attend-row">

@@ -351,6 +351,9 @@
   .pr-cnt{text-align:center;white-space:nowrap;}
   .pr-prev{color:#c0392b;font-weight:700;}
   .pr-days{font-size:15px;font-weight:500;line-height:1.35;}
+  .pr-next{text-align:center;cursor:pointer;}
+  .pr-box{display:inline-block;width:24px;height:24px;border:2px solid #333;border-radius:4px;line-height:22px;font-weight:900;color:#fff;font-size:17px;vertical-align:middle;}
+  .pr-box.on{background:#27ae60;border-color:#27ae60;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
   .pr-note{text-align:center;font-size:12px;font-weight:700;color:#c0392b;white-space:nowrap;}
   .pr-foot{font-size:11px;color:#555;margin-top:6px;}
   @media print{
@@ -2977,7 +2980,7 @@ document.getElementById('dkOverModal').addEventListener('click',function(e){
 
 // ===== 割振一覧表の印刷 =====
 // 表示中の月の割振を「No.・区分・氏名・日数・対象日・備考」の表にする。
-// 大阪協会で10日以上の患者は備考に「⚠注意」。
+// 大阪協会で10日以上の患者は日数の横に「⚠」。右端は翌月の継続チェック欄。
 // ホーム画面アプリでは window.print() が効かないため、まず全画面で表示し、
 // 「印刷」と「画像で保存・共有」（共有メニューからプリント可）を選べるようにする。
 function getSchListRows(){
@@ -2988,12 +2991,24 @@ function getSchListRows(){
     .map(function(p){
       var days=(sch[p.id]||[]).slice().sort(function(a,b){return a-b;});
       var dk=isDaikyo(p);
-      return {num:p.num,name:p.name,dk:dk,days:days,warn:dk&&days.length>=10,prev:visitDaysInMonth(p,pm.y,pm.m)};
+      var nm=(schMonth+1)%12+1;
+      return {id:p.id,num:p.num,name:p.name,dk:dk,days:days,warn:dk&&days.length>=10,prev:visitDaysInMonth(p,pm.y,pm.m),next:(attendFlags[String(p.id)]||[]).indexOf(nm)!==-1};
     });
 }
 function schListToday(){
   var t=new Date();
   return t.getFullYear()+'/'+String(t.getMonth()+1).padStart(2,'0')+'/'+String(t.getDate()).padStart(2,'0');
+}
+// 一覧表の「翌月」欄をタップ：翌月の通院対象月（継続登録）を付け外し
+function toggleSchListNext(pid,td){
+  var k=String(pid),nm=(schMonth+1)%12+1;
+  if(!attendFlags[k])attendFlags[k]=[];
+  var i=attendFlags[k].indexOf(nm),on=i===-1;
+  if(on)attendFlags[k].push(nm);else attendFlags[k].splice(i,1);
+  saveAttendFlags();
+  var b=td.querySelector('.pr-box');b.classList.toggle('on',on);b.textContent=on?'✓':'';
+  prepareSchListFiles();
+  showToast(on?'✓ '+nm+'月に継続登録しました':nm+'月の登録を外しました');
 }
 function printSchList(){
   var rows=getSchListRows();
@@ -3005,17 +3020,17 @@ function printSchList(){
     '<button class="pr-close" onclick="closeSchList()">閉じる</button></div>'+
     '<div class="pr-body"><div class="pr-head"><div class="pr-title">窓口管理 割振一覧表　'+schYear+'年'+(schMonth+1)+'月<small>全'+rows.length+'件</small></div>'+
     '<div class="pr-date">出力日: '+schListToday()+'</div></div>'+
-    '<table class="pr-table"><thead><tr><th>No.</th><th>区分</th><th>氏名</th><th>前月</th><th>日数</th><th>対象日</th><th>備考</th></tr></thead><tbody>';
+    '<table class="pr-table"><thead><tr><th>No.</th><th>区分</th><th>氏名</th><th>前月</th><th>日数</th><th>対象日</th><th style="white-space:nowrap">'+((schMonth+1)%12+1)+'月</th></tr></thead><tbody>';
   rows.forEach(function(r){
     html+='<tr><td class="pr-num">'+esc(r.num)+'</td>'+
       '<td class="pr-kbn'+(r.dk?' dk':'')+'">'+(r.dk?'大阪協会':'その他')+'</td>'+
       '<td class="pr-name">'+esc(r.name)+'</td>'+
       '<td class="pr-cnt pr-prev">'+r.prev+'日</td>'+
-      '<td class="pr-cnt">'+r.days.length+'日</td>'+
+      '<td class="pr-cnt">'+r.days.length+'日'+(r.warn?'<span style="color:#c0392b;font-weight:700">⚠</span>':'')+'</td>'+
       '<td class="pr-days">'+r.days.join(', ')+'</td>'+
-      '<td class="pr-note">'+(r.warn?'⚠注意':'')+'</td></tr>';
+      '<td class="pr-next" onclick="toggleSchListNext('+r.id+',this)"><span class="pr-box'+(r.next?' on':'')+'">'+(r.next?'✓':'')+'</span></td></tr>';
   });
-  html+='</tbody></table><div class="pr-foot">※ ⚠注意＝大阪協会で10日以上の患者</div></div>';
+  html+='</tbody></table><div class="pr-foot">※ ⚠＝大阪協会で10日以上の患者　※ 翌月：画面でタップすると翌月の継続登録（通院対象月）を付け外しできます</div></div>';
   var el=document.getElementById('printArea');
   el.innerHTML=html;
   el.classList.add('open');
@@ -3033,7 +3048,7 @@ function makeSchListPages(){
   var W=1240,H=1754,M=60,HEAD=110,TH=46,RH=52,FOOT=50;
   var per=Math.floor((H-M*2-HEAD-TH-FOOT)/RH);
   var pages=Math.max(1,Math.ceil(rows.length/per));
-  var cols=[{t:'No.',w:90},{t:'区分',w:120},{t:'氏名',w:190},{t:'前月',w:85},{t:'日数',w:85},{t:'対象日',w:0},{t:'備考',w:110}];
+  var cols=[{t:'No.',w:90},{t:'区分',w:120},{t:'氏名',w:190},{t:'前月',w:85},{t:'日数',w:85},{t:'対象日',w:0},{t:'翌月',w:110}];cols[6].t=((schMonth+1)%12+1)+'月';
   cols[5].w=W-M*2-cols.reduce(function(s,c){return s+c.w;},0);
   var font='"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif';
   var out=[];
@@ -3067,14 +3082,18 @@ function makeSchListPages(){
       c.textAlign='center';c.fillStyle='#c0392b';c.font='bold 28px '+font;
       c.fillText(r.prev+'日',cx+cols[3].w/2,cy);cx+=cols[3].w;
       c.fillStyle='#000';c.font='28px '+font;
-      c.fillText(r.days.length+'日',cx+cols[4].w/2,cy);cx+=cols[4].w;
+      c.fillText(r.days.length+'日'+(r.warn?'⚠':''),cx+cols[4].w/2,cy);cx+=cols[4].w;
       c.textAlign='left';c.font='500 29px '+font;
       c.fillText(r.days.join(', '),cx+10,cy,cols[5].w-16);cx+=cols[5].w;
-      if(r.warn){c.textAlign='center';c.fillStyle='#c0392b';c.font='bold 24px '+font;c.fillText('⚠注意',cx+cols[6].w/2,cy);}
+      var bx=cx+cols[6].w/2-17,by=cy-17;
+      c.lineWidth=3;c.strokeStyle='#333';
+      if(r.next){c.fillStyle='#27ae60';c.fillRect(bx,by,34,34);c.fillStyle='#fff';c.textAlign='center';c.font='bold 28px '+font;c.fillText('✓',cx+cols[6].w/2,cy+1);}
+      else c.strokeRect(bx,by,34,34);
+      c.lineWidth=1.5;c.strokeStyle='#999';
       y+=RH;
     });
     c.textAlign='left';c.fillStyle='#555';c.font='22px '+font;
-    c.fillText('※ ⚠注意＝大阪協会で10日以上の患者',M,y+30);
+    c.fillText('※ ⚠＝大阪協会で10日以上の患者　※ 翌月欄：□に手書きでチェック（✓は登録済み）',M,y+30);
     out.push(cv);
   }
   return out;

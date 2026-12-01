@@ -1464,8 +1464,8 @@ function renderSummary(){
     const ic=selectedYear===now.getFullYear()&&m===cm;
     return`<button type="button" class="month-card ${ic?'current':''}" onclick="openBillingModal('${ms}')">
       <div class="month-label">${m}月</div>
-      <div class="month-count">${Math.max(visitPids.length,calcMonthFees(selectedYear,m-1).people||0)}名 来院</div>
-      <div class="month-amount">延べ${Math.max(mr.length,fc)}件</div>
+      <div class="month-count">来院した患者さん（延べ${Math.max(mr.length,fc)}回）</div>
+      <div class="month-amount">${Math.max(visitPids.length,calcMonthFees(selectedYear,m-1).people||0)}名</div>
       <div class="month-billing">${fc>0?formatMoney(bt):'割振なし'}</div>
     </button>`;
   }).join('');

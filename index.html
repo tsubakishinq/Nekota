@@ -1574,7 +1574,7 @@ function visitDaysInMonth(p,y,m){
 }
 // ===== 継続登録：月ごとに「通院する人」（通院対象月）を番号・名前で登録 =====
 var renewY=new Date().getFullYear(),renewM=new Date().getMonth();
-function renewChangeMonth(d){var t=new Date(renewY,renewM+d,1);renewY=t.getFullYear();renewM=t.getMonth();renderRenew();renderPatients();}
+function renewChangeMonth(d){var t=new Date(renewY,renewM+d,1);renewY=t.getFullYear();renewM=t.getMonth();renderRenew();renderPatients();onRenewInput();}
 function renewFind(tok){
   tok=String(tok||'').trim();
   if(!tok)return [];
@@ -1594,11 +1594,21 @@ function onRenewInput(){
   if(toks.length===1){
     var r=renewFind(toks[0]);
     if(!r.length){hint.innerHTML='<span style="color:var(--accent)">該当する患者がいません</span>';return;}
-    if(r.length===1){hint.innerHTML='→ <b style="color:var(--ink)">No.'+r[0].num+'　'+r[0].name+'</b>';return;}
-    hint.innerHTML=r.slice(0,8).map(function(p){return '<button type="button" style="margin:2px 4px 2px 0;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:13px;cursor:pointer" onclick="document.getElementById(\'renewInput\').value=\''+p.num+'\';onRenewInput()">No.'+p.num+' '+p.name+'</button>';}).join('');
+    if(r.length===1){hint.innerHTML='→ <b style="color:var(--ink)">No.'+r[0].num+'　'+r[0].name+'</b>　'+renewStatus(r[0]);return;}
+    hint.innerHTML=r.slice(0,8).map(function(p){return '<button type="button" style="margin:2px 4px 2px 0;padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);font-size:13px;cursor:pointer" onclick="document.getElementById(\'renewInput\').value=\''+p.num+'\';onRenewInput()">No.'+p.num+' '+p.name+(isRenewed(p)?' ✓済':'')+'</button>';}).join('');
     return;
   }
-  hint.textContent=toks.length+'件まとめて登録します';
+  hint.innerHTML=toks.map(function(t){
+    var r=renewFind(t);
+    if(r.length!==1)return '<span style="color:var(--accent)">'+t+'：見つからない／候補が複数</span>';
+    return 'No.'+r[0].num+' '+r[0].name+'　'+renewStatus(r[0]);
+  }).join('<br>');
+}
+function isRenewed(p){return (attendFlags[String(p.id)]||[]).indexOf(renewM+1)!==-1;}
+function renewStatus(p){
+  return isRenewed(p)
+    ?'<span style="background:#eafaf1;color:var(--success);border:1px solid var(--success);border-radius:6px;padding:1px 8px;font-weight:700">✓ '+(renewM+1)+'月 登録済み</span>'
+    :'<span style="background:#fff3e0;color:#b9600f;border:1px solid #e67e22;border-radius:6px;padding:1px 8px;font-weight:700">未登録</span>';
 }
 function addRenew(){
   var toks=renewTokens();

@@ -747,6 +747,7 @@
         <div class="billing-mcal-dow-cell" style="color:#2980b9">土</div>
       </div>
       <div id="billingMcalGrid" class="billing-mcal-grid"></div>
+      <button class="btn-primary" style="width:100%;margin-top:4px;margin-bottom:8px" onclick="printDayNums()">🖨 入力用に印刷（日ごとの番号一覧）</button>
       <button class="btn-secondary" style="width:100%;margin-top:4px" onclick="closeBillingModal()">閉じる</button>
     </div>
     <!-- 日別患者ビュー -->
@@ -3021,6 +3022,7 @@ function toggleSchListNext(pid,td){
   showToast(on?'✓ '+nm+'月に継続登録しました':nm+'月の登録を外しました');
 }
 function printSchList(){
+  printPagesMaker=null;printBaseName=null;
   var rows=getSchListRows();
   if(!rows.length){showToast('この月の割振がありません。先に生成してください');return;}
   var esc=function(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});};
@@ -3111,10 +3113,11 @@ function makeSchListPages(){
 // iPhoneは「タップ直後」でないと共有メニューを開かせないため、
 // 画像ファイルは一覧を開いた時点で先に作っておき、タップ時はすぐ共有する。
 var schListFiles=null;
+var printPagesMaker=null,printBaseName=null; // 印刷画面ごとの画像作成関数
 function prepareSchListFiles(){
   schListFiles=null;
-  var cvs=makeSchListPages();
-  var base='割振一覧表_'+schYear+'-'+String(schMonth+1).padStart(2,'0');
+  var cvs=(printPagesMaker||makeSchListPages)();
+  var base=printBaseName||('割振一覧表_'+schYear+'-'+String(schMonth+1).padStart(2,'0'));
   Promise.all(cvs.map(function(cv,i){
     return new Promise(function(res){cv.toBlob(function(b){res(new File([b],base+'_'+(i+1)+'.png',{type:'image/png'}));},'image/png');});
   })).then(function(files){schListFiles=files;});
@@ -3136,7 +3139,7 @@ function showSchListImages(){
   if(!body)return;
   var html='<div style="background:#fff3cd;border:1px solid #ffc107;border-radius:8px;padding:10px 12px;margin-bottom:10px;font-size:15px;font-weight:700;line-height:1.6">'+
     '下の画像を<span style="color:#c0392b">長押し</span>して「写真に保存」→ 写真アプリの共有ボタンから「プリント」で印刷できます。</div>';
-  makeSchListPages().forEach(function(cv){
+  (printPagesMaker||makeSchListPages)().forEach(function(cv){
     html+='<img src="'+cv.toDataURL('image/png')+'" style="width:100%;border:1px solid #ccc;margin-bottom:12px;display:block">';
   });
   body.innerHTML=html;
@@ -3518,6 +3521,93 @@ function rsvDelete(id){
   if(!r)return;
   pageDialog(r.date.slice(5).replace('-','/')+' '+r.time+'　'+r.name+'\nの予約を削除しますか？','削除する',function(){
     reservations=reservations.filter(function(x){return x.id!==id;});saveRsv();renderReserve();showToast('✓ 削除しました');
+  });
+}
+
+// ===== 集計：入力用に印刷（日ごとに来た人の番号を並べる・A4） =====
+function getDayNumRows(){
+  var ym=billingModalYm,y=parseInt(ym.slice(0,4)),m=parseInt(ym.slice(5,7))-1;
+  var f=calcMonthFees(y,m),dim=new Date(y,m+1,0).getDate(),rows=[];
+  for(var d=1;d<=dim;d++){
+    var l=f.days[d]||[];
+    if(!l.length)continue;
+    rows.push({d:d,w:['日','月','火','水','木','金','土'][new Date(y,m,d).getDay()],nums:l.map(function(x){return String(x.p.num);})});
+  }
+  return {y:y,m:m,rows:rows,total:f.count};
+}
+function printDayNums(){
+  var r=getDayNumRows();
+  if(!r.rows.length){showToast('この月に通院した人がいません');return;}
+  printPagesMaker=makeDayNumPages;
+  printBaseName='入力用番号一覧_'+r.y+'-'+String(r.m+1).padStart(2,'0');
+  var html='<div class="pr-bar">'+
+    '<button class="pr-print" onclick="window.print()">🖨 印刷</button>'+
+    '<button class="pr-share" onclick="shareSchListImages()">📤 画像で保存・共有</button>'+
+    '<button class="pr-close" onclick="closeSchList()">閉じる</button></div>'+
+    '<div class="pr-body"><div class="pr-head"><div class="pr-title">入力用 通院番号一覧　'+r.y+'年'+(r.m+1)+'月<small>延べ'+r.total+'名</small></div>'+
+    '<div class="pr-date">出力日: '+schListToday()+'</div></div>'+
+    '<table class="pr-table"><thead><tr><th style="width:62px">日</th><th style="width:44px">人数</th><th>来た人の番号（来た順）</th><th style="width:40px">済</th></tr></thead><tbody>';
+  r.rows.forEach(function(x){
+    html+='<tr><td class="pr-num" style="white-space:nowrap">'+x.d+'日<span style="font-size:11px;font-weight:400">('+x.w+')</span></td>'+
+      '<td class="pr-cnt">'+x.nums.length+'</td>'+
+      '<td class="pr-days" style="word-spacing:.5em;font-weight:700">'+x.nums.join('  ')+'</td>'+
+      '<td class="pr-next"><span class="pr-box"></span></td></tr>';
+  });
+  html+='</tbody></table><div class="pr-foot">※ 済：レセコンに入力し終わった日に手書きでチェック</div></div>';
+  var el=document.getElementById('printArea');
+  el.innerHTML=html;el.classList.add('open');el.scrollTop=0;
+  prepareSchListFiles();
+}
+function makeDayNumPages(){
+  var r=getDayNumRows();
+  var W=1240,H=1754,M=60,HEAD=110,TH=46,LH=40,PADV=12,FOOT=50;
+  var font='"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif';
+  var cols=[{t:'日',w:130},{t:'人数',w:80},{t:'来た人の番号（来た順）',w:0},{t:'済',w:80}];
+  cols[2].w=W-M*2-cols[0].w-cols[1].w-cols[3].w;
+  var meas=document.createElement('canvas').getContext('2d');meas.font='bold 30px '+font;
+  // 各日の番号を行に折り返す
+  var items=r.rows.map(function(x){
+    var lines=[],cur='';
+    x.nums.forEach(function(n){
+      var t=cur?cur+'   '+n:n;
+      if(meas.measureText(t).width>cols[2].w-24&&cur){lines.push(cur);cur=n;}else cur=t;
+    });
+    if(cur)lines.push(cur);
+    return {x:x,lines:lines,h:Math.max(1,lines.length)*LH+PADV*2};
+  });
+  var pages=[],page=[],used=0,avail=H-M*2-HEAD-TH-FOOT;
+  items.forEach(function(it){if(used+it.h>avail&&page.length){pages.push(page);page=[];used=0;}page.push(it);used+=it.h;});
+  if(page.length)pages.push(page);
+  return pages.map(function(pg,pi){
+    var cv=document.createElement('canvas');cv.width=W;cv.height=H;
+    var c=cv.getContext('2d');
+    c.fillStyle='#fff';c.fillRect(0,0,W,H);c.textBaseline='middle';
+    c.fillStyle='#2c3e6b';c.font='bold 38px '+font;c.textAlign='left';
+    c.fillText('入力用 通院番号一覧　'+r.y+'年'+(r.m+1)+'月',M,M+30);
+    c.fillStyle='#000';c.font='22px '+font;c.textAlign='right';
+    c.fillText('延べ'+r.total+'名　出力日: '+schListToday()+'　('+(pi+1)+'/'+pages.length+')',W-M,M+34);
+    c.fillStyle='#2c3e6b';c.fillRect(M,M+72,W-M*2,4);
+    var y=M+HEAD;c.fillRect(M,y,W-M*2,TH);
+    c.fillStyle='#fff';c.font='bold 26px '+font;c.textAlign='center';
+    var x=M;cols.forEach(function(col){c.fillText(col.t,x+col.w/2,y+TH/2);x+=col.w;});
+    y+=TH;
+    pg.forEach(function(it,i){
+      if(i%2){c.fillStyle='#f3f5f9';c.fillRect(M,y,W-M*2,it.h);}
+      c.strokeStyle='#999';c.lineWidth=1.5;
+      var cx=M;cols.forEach(function(col){c.strokeRect(cx,y,col.w,it.h);cx+=col.w;});
+      var cy=y+it.h/2;cx=M;
+      c.fillStyle='#000';c.textAlign='center';c.font='bold 30px '+font;
+      c.fillText(it.x.d+'日('+it.x.w+')',cx+cols[0].w/2,cy);cx+=cols[0].w;
+      c.font='28px '+font;c.fillText(String(it.x.nums.length),cx+cols[1].w/2,cy);cx+=cols[1].w;
+      c.textAlign='left';c.font='bold 30px '+font;
+      it.lines.forEach(function(ln,li){c.fillText(ln,cx+12,y+PADV+LH*li+LH/2);});
+      cx+=cols[2].w;
+      c.lineWidth=3;c.strokeStyle='#333';c.strokeRect(cx+cols[3].w/2-17,cy-17,34,34);
+      y+=it.h;
+    });
+    c.textAlign='left';c.fillStyle='#555';c.font='22px '+font;
+    c.fillText('※ 済：レセコンに入力し終わった日に手書きでチェック',M,y+30);
+    return cv;
   });
 }
 </script>

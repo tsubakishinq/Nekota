@@ -2729,25 +2729,46 @@ function renderSchPatient() {
 
 // 割振表で患者名をタップしたとき、その患者の通院日（患者別と同じ表示）を
 // モーダルで確認する。割り振り自体は変更しない（読み取り専用）。
+// 割振表で患者名をタップ：その患者の通院日をカレンダーで表示し、日をタップで通院ON/OFF
+var schPatDaysPid=null;
 function showSchPatientDays(pid){
   var p=patients.find(function(x){return x.id===pid;});
   if(!p)return;
-  var key=schMonthKey(schYear,schMonth);
-  var sch=schedules[key]||{};
-  var dates=(sch[pid]||[]).slice().sort(function(a,b){return a-b;});
+  schPatDaysPid=pid;
+  var y=schYear,m=schMonth,key=schMonthKey(y,m);
+  var dates=((schedules[key]||{})[pid]||[]).map(Number);
   var dkp=isDaikyo(p), over=dkp&&dates.length>=10;
-  document.getElementById('schPatDaysTitle').textContent=(schMonth+1)+'月の通院日';
-  var html='<div class="sch-pat-top" style="margin-bottom:12px">'+
+  var dim=new Date(y,m+1,0).getDate(),first=new Date(y,m,1).getDay(),hols=getHolidays(y,m);
+  document.getElementById('schPatDaysTitle').textContent=(m+1)+'月の通院日（タップでON/OFF）';
+  var html='<div class="sch-pat-top" style="margin-bottom:8px">'+
     '<span class="sch-badge '+(dkp?'dk':'ot')+'">'+(dkp?'大阪協会':'その他')+'</span>'+
     '<span class="sch-pat-name">No.'+p.num+'　'+p.name+'</span>'+
     '<span class="sch-badge cnt '+(!over?'ok':'')+'">'+dates.length+'日</span>'+
     (over?'<span style="font-size:10px;color:var(--accent)">⚠️</span>':'')+
-    '</div>'+
-    '<div class="sch-dates" style="font-size:16px;line-height:2.1">'+
-      (dates.map(function(d){return d+'日';}).join('　')||'この月の割り振りはありません')+
-    '</div>';
+    '</div><div class="sch-padd-days">';
+  ['日','月','火','水','木','金','土'].forEach(function(w,i){html+='<div style="text-align:center;font-size:11px;font-weight:700;color:'+(i===0?'#e74c3c':i===6?'#3498db':'var(--ink-light)')+'">'+w+'</div>';});
+  for(var i=0;i<first;i++)html+='<div></div>';
+  for(var d=1;d<=dim;d++){
+    var on=dates.indexOf(d)!==-1,dow=new Date(y,m,d).getDay(),off=dow===0||hols.indexOf(d)!==-1;
+    html+='<button type="button" class="sch-padd-day'+(on?' on':'')+'" style="'+(!on&&off?'background:#f3f3f3;color:'+(dow===0?'#e74c3c':'#999')+';':'')+'" onclick="toggleSchPatientDay('+d+')">'+(on?'○':'')+'<div style="font-size:'+(on?'11':'15')+'px">'+d+'</div></button>';
+  }
+  html+='</div><div style="font-size:11px;color:var(--ink-light);line-height:1.6">赤（○）＝通院する日。タップで付け外しできます（すぐ保存）。</div>';
   document.getElementById('schPatDaysBody').innerHTML=html;
   document.getElementById('schPatDaysModal').classList.add('open');
+}
+function toggleSchPatientDay(d){
+  var pid=schPatDaysPid,key=schMonthKey(schYear,schMonth);
+  if(!schedules[key])schedules[key]={};
+  var arr=(schedules[key][pid]||[]).map(Number),i=arr.indexOf(d);
+  if(i===-1)arr.push(d);else arr.splice(i,1);
+  arr.sort(function(a,b){return a-b;});
+  schedules[key][pid]=arr;
+  if(i===-1){var k=String(pid),mo=schMonth+1;if(!attendFlags[k])attendFlags[k]=[];if(attendFlags[k].indexOf(mo)===-1){attendFlags[k].push(mo);saveAttendFlags();}}
+  saveSchedules();clearFeeCache();
+  var sc=document.getElementById('schPatDaysBody').scrollTop;
+  renderSchedule();
+  showSchPatientDays(pid);
+  document.getElementById('schPatDaysBody').scrollTop=sc;
 }
 
 

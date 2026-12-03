@@ -82,7 +82,7 @@
   .month-card.current .month-label,.month-card.current .month-count{color:var(--accent);}
   .month-card.current .month-amount{color:var(--accent);}
   /* 保険請求モーダル */
-  .billing-row{display:grid;grid-template-columns:26px 44px 1fr 84px 44px;align-items:center;gap:6px;padding:8px 0;border-bottom:1px solid var(--border);}
+  .billing-row{display:grid;grid-template-columns:24px 42px 1fr 78px 42px 30px;align-items:center;gap:6px;padding:8px 0;border-bottom:1px solid var(--border);}
   .tts-bar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 8px;}
   .tts-bar button{border:none;border-radius:8px;padding:9px 12px;font-size:14px;font-weight:700;font-family:'Noto Sans JP',sans-serif;cursor:pointer;}
   .tts-bar select{border:1.5px solid var(--border);border-radius:8px;padding:7px;font-size:13px;background:var(--surface);color:var(--ink);}
@@ -96,7 +96,7 @@
   #micFab.listening{background:#c0392b;animation:micPulse 1s infinite;}
   @keyframes micPulse{0%{box-shadow:0 0 0 0 rgba(192,57,43,.6);}100%{box-shadow:0 0 0 18px rgba(192,57,43,0);}}
   @media print{#micFab{display:none!important;}}
-  .billing-head{display:grid;grid-template-columns:26px 44px 1fr 84px 44px;gap:6px;font-size:11px;font-weight:700;color:var(--ink-light);padding:4px 0;border-bottom:2px solid var(--border);}
+  .billing-head{display:grid;grid-template-columns:24px 42px 1fr 78px 42px 30px;gap:6px;font-size:11px;font-weight:700;color:var(--ink-light);padding:4px 0;border-bottom:2px solid var(--border);}
   .billing-order{font-family:'DM Mono',monospace;font-size:16px;font-weight:700;text-align:center;color:var(--accent);}
   .billing-tag{display:inline-block;font-size:10px;font-weight:700;color:#8e44ad;border:1px solid #8e44ad;border-radius:4px;padding:0 4px;margin-left:5px;vertical-align:middle;}
   .billing-tag.kouki{color:#2874a6;border-color:#5499c7;}
@@ -106,7 +106,8 @@
   .billing-ins{font-size:11px;color:var(--ink-light);background:var(--bg);border-radius:4px;padding:2px 5px;white-space:nowrap;}
   .rece-check{width:40px;height:40px;border:2px solid var(--border);border-radius:8px;background:var(--surface);color:transparent;font-size:24px;font-weight:900;line-height:1;cursor:pointer;padding:0;-webkit-tap-highlight-color:transparent;touch-action:manipulation;}
   .rece-check.on{background:var(--success);border-color:var(--success);color:#fff;}
-  .billing-amount-input{width:84px;box-sizing:border-box;border:1.5px solid var(--border);border-radius:8px;padding:7px 10px;font-family:'DM Mono',monospace;font-size:14px;text-align:right;background:var(--surface);color:var(--ink);outline:none;}
+  .billing-del{width:28px;height:28px;border:1.5px solid #e6b0aa;background:#fdf2f0;color:var(--accent);border-radius:7px;font-size:15px;font-weight:900;line-height:1;padding:0;cursor:pointer;}
+  .billing-amount-input{width:78px;box-sizing:border-box;border:1.5px solid var(--border);border-radius:8px;padding:7px 10px;font-family:'DM Mono',monospace;font-size:14px;text-align:right;background:var(--surface);color:var(--ink);outline:none;}
   .billing-amount-input:focus{border-color:var(--accent);}
   .billing-total-bar{display:flex;justify-content:space-between;align-items:center;padding:14px 0 4px;font-weight:700;}
   .billing-total-label{font-size:14px;color:var(--ink-light);}
@@ -778,7 +779,7 @@
           <button type="button" style="background:var(--success);color:#fff;flex:2" onclick="ttsNextDone()">✓ 入力した・次へ</button>
         </div>
       </div>
-      <div class="billing-head"><span>順</span><span>No.</span><span>名前</span><span style="text-align:right">金額</span><span style="text-align:center">入力</span></div>
+      <div class="billing-head"><span>順</span><span>No.</span><span>名前</span><span style="text-align:right">金額</span><span style="text-align:center">入力</span><span style="text-align:center">削除</span></div>
       <div id="billingDayList" style="max-height:55vh;overflow-y:auto;margin-bottom:4px;"></div>
       <button class="btn-secondary" style="width:100%;margin-top:10px" onclick="showBillingCalView()">← カレンダーに戻る</button>
     </div>
@@ -1418,6 +1419,7 @@ function renderDayBilling(){
         '<input type="number" class="billing-amount-input'+(x.manual?' manual':'')+'" value="'+x.amt+'" min="0" step="10" inputmode="numeric"'+
         ' onchange="onDayBillingInput(\''+p.id+'\',\''+ds+'\',this.value)">'+
         '<button type="button" class="rece-check'+(isReceChecked(ds,p.id)?' on':'')+'" onclick="toggleReceCheck(\''+ds+'\',\''+p.id+'\',this)" aria-label="レセコン入力済み">✓</button>'+
+        '<button type="button" class="billing-del" onclick="deleteDayBilling(\''+p.id+'\',\''+ds+'\')" aria-label="この日から削除">✕</button>'+
         '</div>';
     }).join('');
   }
@@ -1442,6 +1444,21 @@ function updateReceProgress(ds,list){
   if(!el)return;
   el.textContent='レセコン入力済 '+done+'/'+list.length;
   el.style.color=(list.length&&done===list.length)?'var(--success)':'var(--ink-light)';
+}
+// この日の一覧から1人を削除（その日の通院・金額・レセコン済・来た順から外す。他の日はそのまま）
+function deleteDayBilling(pid,ds){
+  var p=patients.find(function(x){return String(x.id)===String(pid);});
+  if(!p)return;
+  var d=Number(ds.slice(8,10)),key=ds.slice(0,7);
+  pageDialog('No.'+p.num+'　'+p.name+'\nを '+Number(ds.slice(5,7))+'月'+d+'日 から削除しますか？\n（ほかの日はそのままです）','削除する',function(){
+    if(schedules[key]&&schedules[key][p.id]){schedules[key][p.id]=schedules[key][p.id].filter(function(x){return Number(x)!==d;});saveSchedules();}
+    if(dailyBilling[ds]&&dailyBilling[ds][String(p.id)]!==undefined){delete dailyBilling[ds][String(p.id)];if(!Object.keys(dailyBilling[ds]).length)delete dailyBilling[ds];saveDailyBilling();}
+    if(receChecks[ds]&&receChecks[ds][String(p.id)]){delete receChecks[ds][String(p.id)];localStorage.setItem(RECE_CHECK_KEY,JSON.stringify(receChecks));}
+    if(dayOrder[ds]){dayOrder[ds]=dayOrder[ds].filter(function(n){return String(n)!==String(p.num);});localStorage.setItem(DAY_ORDER_KEY,JSON.stringify(dayOrder));}
+    records=records.filter(function(r){return !(r.date===ds&&String(r.patientId)===String(p.id)&&!(r.parts&&r.parts.length));});saveRec();
+    renderDayBilling();
+    showToast('✓ No.'+p.num+' '+p.name+' を削除しました');
+  });
 }
 function onDayBillingInput(pid,ds,val){
   setDailyBillingAmount(ds,pid,val===''?null:parseInt(val));

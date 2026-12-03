@@ -2720,7 +2720,7 @@ function renderSchPatient() {
       '<span class="sch-pat-name">No.'+p.num+'　'+p.name+'</span>'+
       '<span class="sch-badge cnt '+(!over?'ok':'')+'">'+(cnt)+'日</span>'+
       (over?'<span style="font-size:10px;color:var(--accent)">⚠️</span>':'')+
-      '<button class="sch-regen" onclick="regenOne('+p.id+')">再生成</button>'+
+      '<button class="sch-regen" style="border-color:var(--accent);color:var(--accent);font-weight:700;font-size:13px;padding:6px 12px" onclick="showSchPatientDays('+p.id+')">変更</button>'+
       '</div>'+
       '<div class="sch-dates">'+(dates.map(function(d){return d+'日';}).join('　')||'未設定')+'</div>'+
       '</div>';

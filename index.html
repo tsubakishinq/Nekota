@@ -2954,6 +2954,7 @@ function backupData(){
     receChecks: JSON.parse(localStorage.getItem('sekkotsu_rece_checks') || '{}'),
     dayOrder: JSON.parse(localStorage.getItem('sekkotsu_day_order') || '{}'),
     reservations: JSON.parse(localStorage.getItem('sekkotsu_reservations') || '[]'),
+    receRcv: JSON.parse(localStorage.getItem('sekkotsu_rece_received') || '{}'),
   };
   const json = JSON.stringify(data, null, 2);
   const blob = new Blob([json], {type:'application/json'});
@@ -2989,6 +2990,7 @@ function restoreData(event){
       localStorage.setItem('sekkotsu_rece_checks', JSON.stringify(data.receChecks || {}));
       localStorage.setItem('sekkotsu_day_order', JSON.stringify(data.dayOrder || {}));
       localStorage.setItem('sekkotsu_reservations', JSON.stringify(data.reservations || []));
+      localStorage.setItem('sekkotsu_rece_received', JSON.stringify(data.receRcv || {}));
       // メモリ上のデータも更新
       records   = data.records   || [];
       patients  = data.patients  || [];
@@ -3004,6 +3006,7 @@ function restoreData(event){
       receChecks   = data.receChecks || {};
       dayOrder     = data.dayOrder || {};
       reservations = data.reservations || [];
+      receRcv      = data.receRcv || {};
       showToast('✓ 復元しました！');
       renderToday();
       renderPatients();
@@ -3686,17 +3689,31 @@ function getReceRows(){
 }
 // A4を左右2列に分けて、1枚に最大84名（42行×2列）入れる
 var RECE_PER_COL=42;
+const RECE_RCV_KEY='sekkotsu_rece_received';
+let receRcv=JSON.parse(localStorage.getItem(RECE_RCV_KEY)||'{}'); // {'YYYY-MM': {patientId:1}} レセプト受取チェック
+function receYm(r){return r.y+'-'+String(r.m+1).padStart(2,'0');}
+function isRcv(ym,pid){return !!(receRcv[ym]&&receRcv[ym][String(pid)]);}
+function toggleRcv(ym,pid,el){
+  if(!receRcv[ym])receRcv[ym]={};
+  if(receRcv[ym][String(pid)])delete receRcv[ym][String(pid)];else receRcv[ym][String(pid)]=1;
+  localStorage.setItem(RECE_RCV_KEY,JSON.stringify(receRcv));
+  var on=isRcv(ym,pid),b=el.querySelector('.pr-box');b.classList.toggle('on',on);b.textContent=on?'✓':'';
+  var n=Object.keys(receRcv[ym]||{}).length,tot=document.querySelectorAll('#printArea .rc-b').length;
+  document.querySelectorAll('#printArea .rc-count').forEach(function(e){e.textContent='受取 '+n+'/'+tot;});
+  prepareSchListFiles();
+}
 function printReceCheck(){
   var r=getReceRows();
   if(!r.rows.length){showToast((r.m+1)+'月に通院した人がいません');return;}
   printPagesMaker=makeReceCheckPages;
   printBaseName='レセプトチェック表_'+r.y+'-'+String(r.m+1).padStart(2,'0');
   var esc=function(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});};
-  var per=RECE_PER_COL*2,pages=Math.ceil(r.rows.length/per);
+  var per=RECE_PER_COL*2,pages=Math.ceil(r.rows.length/per),ym=receYm(r);
+  var rcvN=r.rows.filter(function(x){return isRcv(ym,x.p.id);}).length;
   var cell=function(x,i){
     if(!x)return '<td></td><td></td><td></td><td></td><td class="rc-gap"></td>';
     return '<td class="rc-n">'+esc(x.p.num)+'</td><td class="rc-k'+(x.p.insurance==='協会1'?' dk':'')+'">'+esc(insLabel(x.p.insurance))+'</td>'+
-      '<td class="rc-nm">'+esc(x.p.name)+'</td><td class="rc-d">'+x.n+'</td><td class="rc-b rc-gap"><span class="pr-box"></span></td>';
+      '<td class="rc-nm">'+esc(x.p.name)+'</td><td class="rc-d">'+x.n+'</td><td class="rc-b rc-gap" style="cursor:pointer" onclick="toggleRcv(\''+ym+'\',\''+x.p.id+'\',this)"><span class="pr-box'+(isRcv(ym,x.p.id)?' on':'')+'">'+(isRcv(ym,x.p.id)?'✓':'')+'</span></td>';
   };
   var html='<div class="pr-bar">'+
     '<button class="pr-print" onclick="window.print()">🖨 印刷</button>'+
@@ -3704,7 +3721,7 @@ function printReceCheck(){
     '<button class="pr-close" onclick="closeSchList()">閉じる</button></div><div class="pr-body">';
   for(var pg=0;pg<pages;pg++){
     var chunk=r.rows.slice(pg*per,(pg+1)*per),half=Math.ceil(chunk.length/2);
-    html+='<div class="rc-page"><div class="pr-head"><div class="pr-title">レセプト チェック表　'+r.y+'年'+(r.m+1)+'月分<small>全'+r.rows.length+'名</small></div>'+
+    html+='<div class="rc-page"><div class="pr-head"><div class="pr-title">レセプト チェック表　'+r.y+'年'+(r.m+1)+'月分<small>全'+r.rows.length+'名　<b class="rc-count" style="color:var(--success)">受取 '+rcvN+'/'+r.rows.length+'</b></small></div>'+
       '<div class="pr-date">出力日: '+schListToday()+(pages>1?'　('+(pg+1)+'/'+pages+')':'')+'</div></div>'+
       '<table class="pr-table rc-table"><thead><tr>'+
       '<th>No.</th><th>区分</th><th>氏名</th><th>日</th><th class="rc-gap">受</th>'+
@@ -3712,7 +3729,7 @@ function printReceCheck(){
     for(var i=0;i<half;i++)html+='<tr>'+cell(chunk[i])+cell(chunk[i+half])+'</tr>';
     html+='</tbody></table></div>';
   }
-  html+='<div class="pr-foot">※ 日＝通院日数　受＝レセプトを受け取ったら□にチェック</div></div>';
+  html+='<div class="pr-foot">※ 日＝通院日数　受＝レセプトを受け取ったら□にチェック（画面では□をタップでチェック・自動保存）</div></div>';
   var el=document.getElementById('printArea');
   el.innerHTML=html;el.classList.add('open');el.scrollTop=0;
   prepareSchListFiles();
@@ -3754,7 +3771,8 @@ function makeReceCheckPages(){
           c.fillStyle=dk?'#1f5fa8':'#333';c.font=(dk?'bold ':'')+'19px '+font;c.fillText(insLabel(it.p.insurance),cx+cols[1].w/2,cy,cols[1].w-6);cx+=cols[1].w;
           c.textAlign='left';c.fillStyle='#000';c.font='bold 24px '+font;c.fillText(String(it.p.name||''),cx+8,cy,cols[2].w-12);cx+=cols[2].w;
           c.textAlign='center';c.font='22px '+font;c.fillText(String(it.n),cx+cols[3].w/2,cy);cx+=cols[3].w;
-          c.lineWidth=2.5;c.strokeStyle='#333';c.strokeRect(cx+cols[4].w/2-12,cy-12,24,24);
+          if(isRcv(receYm(r),it.p.id)){c.fillStyle='#27ae60';c.fillRect(cx+cols[4].w/2-12,cy-12,24,24);c.fillStyle='#fff';c.textAlign='center';c.font='bold 20px '+font;c.fillText('✓',cx+cols[4].w/2,cy+1);}
+          else{c.lineWidth=2.5;c.strokeStyle='#333';c.strokeRect(cx+cols[4].w/2-12,cy-12,24,24);}
         }
         y+=RH;
       }

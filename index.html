@@ -355,6 +355,17 @@
   .pr-next{text-align:center;cursor:pointer;}
   .pr-box{display:inline-block;width:24px;height:24px;border:2px solid #333;border-radius:4px;line-height:22px;font-weight:900;color:#fff;font-size:17px;vertical-align:middle;}
   .pr-box.on{background:#27ae60;border-color:#27ae60;-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+  .rc-table{font-size:13px;}
+  .rc-table th,.rc-table td{padding:3px 3px;}
+  .rc-n{text-align:center;font-weight:700;font-family:'DM Mono',monospace;}
+  .rc-k{text-align:center;font-size:11px;white-space:nowrap;}
+  .rc-k.dk{color:#1f5fa8;font-weight:700;}
+  .rc-nm{font-weight:700;white-space:nowrap;overflow:hidden;max-width:90px;text-overflow:ellipsis;}
+  .rc-d{text-align:center;}
+  .rc-b{text-align:center;}
+  .rc-table .pr-box{width:16px;height:16px;line-height:14px;border-width:1.5px;}
+  .rc-table .rc-gap{border-right:3px solid #2c3e6b;}
+  .rc-page+.rc-page{break-before:page;page-break-before:always;}
   .pr-note{text-align:center;font-size:12px;font-weight:700;color:#c0392b;white-space:nowrap;}
   .pr-foot{font-size:11px;color:#555;margin-top:6px;}
   @media print{
@@ -372,6 +383,13 @@
     .pr-name{font-size:13pt;}
     .pr-days{font-size:12.5pt;}
     .pr-foot{font-size:9pt;}
+    .rc-table{font-size:9pt;}
+    .rc-table th,.rc-table td{padding:0.4mm 1mm;line-height:1.2;height:5.6mm;}
+    .rc-table .pr-box{width:3.2mm;height:3.2mm;line-height:3mm;border-width:1px;}
+    .rc-k{font-size:7.5pt;}
+    .rc-nm{max-width:none;}
+    .rc-page .pr-head{margin-bottom:2mm;padding-bottom:1mm;}
+    .rc-page .pr-title{font-size:14pt;}
   }
 </style>
 </head>
@@ -3666,67 +3684,83 @@ function getReceRows(){
   });
   return {y:y,m:m,rows:rows};
 }
+// A4を左右2列に分けて、1枚に最大84名（42行×2列）入れる
+var RECE_PER_COL=42;
 function printReceCheck(){
   var r=getReceRows();
   if(!r.rows.length){showToast((r.m+1)+'月に通院した人がいません');return;}
   printPagesMaker=makeReceCheckPages;
   printBaseName='レセプトチェック表_'+r.y+'-'+String(r.m+1).padStart(2,'0');
   var esc=function(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});};
+  var per=RECE_PER_COL*2,pages=Math.ceil(r.rows.length/per);
+  var cell=function(x,i){
+    if(!x)return '<td></td><td></td><td></td><td></td><td class="rc-gap"></td>';
+    return '<td class="rc-n">'+esc(x.p.num)+'</td><td class="rc-k'+(x.p.insurance==='協会1'?' dk':'')+'">'+esc(insLabel(x.p.insurance))+'</td>'+
+      '<td class="rc-nm">'+esc(x.p.name)+'</td><td class="rc-d">'+x.n+'</td><td class="rc-b rc-gap"><span class="pr-box"></span></td>';
+  };
   var html='<div class="pr-bar">'+
     '<button class="pr-print" onclick="window.print()">🖨 印刷</button>'+
     '<button class="pr-share" onclick="shareSchListImages()">📤 画像で保存・共有</button>'+
-    '<button class="pr-close" onclick="closeSchList()">閉じる</button></div>'+
-    '<div class="pr-body"><div class="pr-head"><div class="pr-title">レセプト チェック表　'+r.y+'年'+(r.m+1)+'月分<small>全'+r.rows.length+'名</small></div>'+
-    '<div class="pr-date">出力日: '+schListToday()+'</div></div>'+
-    '<table class="pr-table"><thead><tr><th style="width:30px"></th><th>No.</th><th>区分</th><th>氏名</th><th>日数</th><th>受取</th></tr></thead><tbody>';
-  r.rows.forEach(function(x,i){
-    html+='<tr><td class="pr-cnt" style="font-size:11px;color:#777">'+(i+1)+'</td><td class="pr-num">'+esc(x.p.num)+'</td>'+
-      '<td class="pr-kbn'+(x.p.insurance==='協会1'?' dk':'')+'">'+esc(insLabel(x.p.insurance))+'</td>'+
-      '<td class="pr-name">'+esc(x.p.name)+'</td><td class="pr-cnt">'+x.n+'日</td>'+
-      '<td class="pr-next"><span class="pr-box"></span></td></tr>';
-  });
-  html+='</tbody></table><div class="pr-foot">※ 受取：レセプトを受け取ったら□にチェック</div></div>';
+    '<button class="pr-close" onclick="closeSchList()">閉じる</button></div><div class="pr-body">';
+  for(var pg=0;pg<pages;pg++){
+    var chunk=r.rows.slice(pg*per,(pg+1)*per),half=Math.ceil(chunk.length/2);
+    html+='<div class="rc-page"><div class="pr-head"><div class="pr-title">レセプト チェック表　'+r.y+'年'+(r.m+1)+'月分<small>全'+r.rows.length+'名</small></div>'+
+      '<div class="pr-date">出力日: '+schListToday()+(pages>1?'　('+(pg+1)+'/'+pages+')':'')+'</div></div>'+
+      '<table class="pr-table rc-table"><thead><tr>'+
+      '<th>No.</th><th>区分</th><th>氏名</th><th>日</th><th class="rc-gap">受</th>'+
+      '<th>No.</th><th>区分</th><th>氏名</th><th>日</th><th>受</th></tr></thead><tbody>';
+    for(var i=0;i<half;i++)html+='<tr>'+cell(chunk[i])+cell(chunk[i+half])+'</tr>';
+    html+='</tbody></table></div>';
+  }
+  html+='<div class="pr-foot">※ 日＝通院日数　受＝レセプトを受け取ったら□にチェック</div></div>';
   var el=document.getElementById('printArea');
   el.innerHTML=html;el.classList.add('open');el.scrollTop=0;
   prepareSchListFiles();
 }
 function makeReceCheckPages(){
   var r=getReceRows();
-  var W=1240,H=1754,M=60,HEAD=110,TH=46,RH=40,FOOT=50;
-  var per=Math.floor((H-M*2-HEAD-TH-FOOT)/RH),pages=Math.max(1,Math.ceil(r.rows.length/per));
+  var W=1240,H=1754,M=50,HEAD=100,TH=40,RH=34,GAP=24;
+  var per=RECE_PER_COL*2,pages=Math.max(1,Math.ceil(r.rows.length/per));
   var font='"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif';
-  var cols=[{t:'',w:70},{t:'No.',w:130},{t:'区分',w:170},{t:'氏名',w:0},{t:'日数',w:130},{t:'受取',w:130}];
-  cols[3].w=W-M*2-cols.reduce(function(s,c){return s+c.w;},0);
+  var colW=(W-M*2-GAP)/2;
+  var cols=[{t:'No.',w:86},{t:'区分',w:90},{t:'氏名',w:0},{t:'日',w:56},{t:'受',w:56}];
+  cols[2].w=colW-cols.reduce(function(s,c){return s+c.w;},0);
   var out=[];
   for(var pg=0;pg<pages;pg++){
+    var chunk=r.rows.slice(pg*per,(pg+1)*per),half=Math.ceil(chunk.length/2);
     var cv=document.createElement('canvas');cv.width=W;cv.height=H;
     var c=cv.getContext('2d');
     c.fillStyle='#fff';c.fillRect(0,0,W,H);c.textBaseline='middle';
-    c.fillStyle='#2c3e6b';c.font='bold 40px '+font;c.textAlign='left';
-    c.fillText('レセプト チェック表　'+r.y+'年'+(r.m+1)+'月分',M,M+30);
+    c.fillStyle='#2c3e6b';c.font='bold 38px '+font;c.textAlign='left';
+    c.fillText('レセプト チェック表　'+r.y+'年'+(r.m+1)+'月分',M,M+28);
     c.fillStyle='#000';c.font='22px '+font;c.textAlign='right';
-    c.fillText('全'+r.rows.length+'名　出力日: '+schListToday()+'　('+(pg+1)+'/'+pages+')',W-M,M+34);
-    c.fillStyle='#2c3e6b';c.fillRect(M,M+72,W-M*2,4);
-    var y=M+HEAD;c.fillRect(M,y,W-M*2,TH);
-    c.fillStyle='#fff';c.font='bold 26px '+font;c.textAlign='center';
-    var x=M;cols.forEach(function(col){c.fillText(col.t,x+col.w/2,y+TH/2);x+=col.w;});
-    y+=TH;
-    r.rows.slice(pg*per,(pg+1)*per).forEach(function(it,i){
-      if(i%2){c.fillStyle='#f3f5f9';c.fillRect(M,y,W-M*2,RH);}
-      c.strokeStyle='#999';c.lineWidth=1.5;
-      var cx=M;cols.forEach(function(col){c.strokeRect(cx,y,col.w,RH);cx+=col.w;});
-      var cy=y+RH/2;cx=M;
-      c.textAlign='center';c.fillStyle='#777';c.font='20px '+font;c.fillText(String(pg*per+i+1),cx+cols[0].w/2,cy);cx+=cols[0].w;
-      c.fillStyle='#000';c.font='bold 28px '+font;c.fillText(String(it.p.num),cx+cols[1].w/2,cy);cx+=cols[1].w;
-      var dk=it.p.insurance==='協会1';
-      c.fillStyle=dk?'#1f5fa8':'#333';c.font=(dk?'bold ':'')+'24px '+font;c.fillText(insLabel(it.p.insurance),cx+cols[2].w/2,cy);cx+=cols[2].w;
-      c.textAlign='left';c.fillStyle='#000';c.font='bold 30px '+font;c.fillText(String(it.p.name||''),cx+14,cy,cols[3].w-20);cx+=cols[3].w;
-      c.textAlign='center';c.font='26px '+font;c.fillText(it.n+'日',cx+cols[4].w/2,cy);cx+=cols[4].w;
-      c.lineWidth=3;c.strokeStyle='#333';c.strokeRect(cx+cols[5].w/2-16,cy-16,32,32);
-      y+=RH;
+    c.fillText('全'+r.rows.length+'名　出力日: '+schListToday()+(pages>1?'　('+(pg+1)+'/'+pages+')':''),W-M,M+32);
+    c.fillStyle='#2c3e6b';c.fillRect(M,M+64,W-M*2,4);
+    [0,1].forEach(function(side){
+      var x0=M+side*(colW+GAP),y=M+HEAD;
+      c.fillStyle='#2c3e6b';c.fillRect(x0,y,colW,TH);
+      c.fillStyle='#fff';c.font='bold 22px '+font;c.textAlign='center';
+      var x=x0;cols.forEach(function(col){c.fillText(col.t,x+col.w/2,y+TH/2);x+=col.w;});
+      y+=TH;
+      for(var i=0;i<half;i++){
+        var it=chunk[i+side*half];
+        if(i%2){c.fillStyle='#f3f5f9';c.fillRect(x0,y,colW,RH);}
+        c.strokeStyle='#999';c.lineWidth=1.2;
+        var cx=x0;cols.forEach(function(col){c.strokeRect(cx,y,col.w,RH);cx+=col.w;});
+        if(it){
+          var cy=y+RH/2;cx=x0;
+          c.textAlign='center';c.fillStyle='#000';c.font='bold 24px '+font;c.fillText(String(it.p.num),cx+cols[0].w/2,cy);cx+=cols[0].w;
+          var dk=it.p.insurance==='協会1';
+          c.fillStyle=dk?'#1f5fa8':'#333';c.font=(dk?'bold ':'')+'19px '+font;c.fillText(insLabel(it.p.insurance),cx+cols[1].w/2,cy,cols[1].w-6);cx+=cols[1].w;
+          c.textAlign='left';c.fillStyle='#000';c.font='bold 24px '+font;c.fillText(String(it.p.name||''),cx+8,cy,cols[2].w-12);cx+=cols[2].w;
+          c.textAlign='center';c.font='22px '+font;c.fillText(String(it.n),cx+cols[3].w/2,cy);cx+=cols[3].w;
+          c.lineWidth=2.5;c.strokeStyle='#333';c.strokeRect(cx+cols[4].w/2-12,cy-12,24,24);
+        }
+        y+=RH;
+      }
     });
-    c.textAlign='left';c.fillStyle='#555';c.font='22px '+font;
-    c.fillText('※ 受取：レセプトを受け取ったら□にチェック',M,y+30);
+    c.textAlign='left';c.fillStyle='#555';c.font='20px '+font;
+    c.fillText('※ 日＝通院日数　受＝レセプトを受け取ったら□にチェック',M,M+HEAD+TH+half*RH+28);
     out.push(cv);
   }
   return out;

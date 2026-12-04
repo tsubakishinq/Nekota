@@ -749,6 +749,7 @@
       </div>
       <div id="billingMcalGrid" class="billing-mcal-grid"></div>
       <button class="btn-primary" style="width:100%;margin-top:4px;margin-bottom:8px" onclick="printDayNums()">🖨 入力用に印刷（日ごとの番号一覧）</button>
+      <button class="btn-secondary" style="width:100%;margin-top:0;margin-bottom:8px;border-color:#2c3e6b;color:#2c3e6b;font-weight:700" onclick="printReceCheck()">📋 レセプト印刷（前月に通院した人のチェック表）</button>
       <button class="btn-secondary" style="width:100%;margin-top:4px" onclick="closeBillingModal()">閉じる</button>
     </div>
     <!-- 日別患者ビュー -->
@@ -3647,6 +3648,88 @@ function makeDayNumPages(){
     c.fillText('※ 済：レセコンに入力し終わった日に手書きでチェック',M,y+30);
     return cv;
   });
+}
+
+// ===== 集計：レセプト印刷（前月に通院した人の一覧＋受取チェック欄） =====
+var RECE_INS_ORDER=['協会1','協会2','協会3','組合','国保','後期','学生','自費','その他',''];
+function insLabel(ins){return ins==='協会1'?'大•協':(ins||'未設定');}
+function getReceRows(){
+  var ym=billingModalYm,t=new Date(parseInt(ym.slice(0,4)),parseInt(ym.slice(5,7))-2,1);
+  var y=t.getFullYear(),m=t.getMonth(),f=calcMonthFees(y,m),cnt={};
+  Object.keys(f.days).forEach(function(d){f.days[d].forEach(function(x){var id=String(x.p.id);if(!cnt[id])cnt[id]={p:x.p,n:0};cnt[id].n++;});});
+  var rows=Object.keys(cnt).map(function(k){return cnt[k];});
+  rows.sort(function(a,b){
+    var ia=RECE_INS_ORDER.indexOf(a.p.insurance||''),ib=RECE_INS_ORDER.indexOf(b.p.insurance||'');
+    if(ia===-1)ia=99;if(ib===-1)ib=99;
+    if(ia!==ib)return ia-ib;
+    return (Number(a.p.num)||0)-(Number(b.p.num)||0);
+  });
+  return {y:y,m:m,rows:rows};
+}
+function printReceCheck(){
+  var r=getReceRows();
+  if(!r.rows.length){showToast((r.m+1)+'月に通院した人がいません');return;}
+  printPagesMaker=makeReceCheckPages;
+  printBaseName='レセプトチェック表_'+r.y+'-'+String(r.m+1).padStart(2,'0');
+  var esc=function(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});};
+  var html='<div class="pr-bar">'+
+    '<button class="pr-print" onclick="window.print()">🖨 印刷</button>'+
+    '<button class="pr-share" onclick="shareSchListImages()">📤 画像で保存・共有</button>'+
+    '<button class="pr-close" onclick="closeSchList()">閉じる</button></div>'+
+    '<div class="pr-body"><div class="pr-head"><div class="pr-title">レセプト チェック表　'+r.y+'年'+(r.m+1)+'月分<small>全'+r.rows.length+'名</small></div>'+
+    '<div class="pr-date">出力日: '+schListToday()+'</div></div>'+
+    '<table class="pr-table"><thead><tr><th style="width:30px"></th><th>No.</th><th>区分</th><th>氏名</th><th>日数</th><th>受取</th></tr></thead><tbody>';
+  r.rows.forEach(function(x,i){
+    html+='<tr><td class="pr-cnt" style="font-size:11px;color:#777">'+(i+1)+'</td><td class="pr-num">'+esc(x.p.num)+'</td>'+
+      '<td class="pr-kbn'+(x.p.insurance==='協会1'?' dk':'')+'">'+esc(insLabel(x.p.insurance))+'</td>'+
+      '<td class="pr-name">'+esc(x.p.name)+'</td><td class="pr-cnt">'+x.n+'日</td>'+
+      '<td class="pr-next"><span class="pr-box"></span></td></tr>';
+  });
+  html+='</tbody></table><div class="pr-foot">※ 受取：レセプトを受け取ったら□にチェック</div></div>';
+  var el=document.getElementById('printArea');
+  el.innerHTML=html;el.classList.add('open');el.scrollTop=0;
+  prepareSchListFiles();
+}
+function makeReceCheckPages(){
+  var r=getReceRows();
+  var W=1240,H=1754,M=60,HEAD=110,TH=46,RH=40,FOOT=50;
+  var per=Math.floor((H-M*2-HEAD-TH-FOOT)/RH),pages=Math.max(1,Math.ceil(r.rows.length/per));
+  var font='"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif';
+  var cols=[{t:'',w:70},{t:'No.',w:130},{t:'区分',w:170},{t:'氏名',w:0},{t:'日数',w:130},{t:'受取',w:130}];
+  cols[3].w=W-M*2-cols.reduce(function(s,c){return s+c.w;},0);
+  var out=[];
+  for(var pg=0;pg<pages;pg++){
+    var cv=document.createElement('canvas');cv.width=W;cv.height=H;
+    var c=cv.getContext('2d');
+    c.fillStyle='#fff';c.fillRect(0,0,W,H);c.textBaseline='middle';
+    c.fillStyle='#2c3e6b';c.font='bold 40px '+font;c.textAlign='left';
+    c.fillText('レセプト チェック表　'+r.y+'年'+(r.m+1)+'月分',M,M+30);
+    c.fillStyle='#000';c.font='22px '+font;c.textAlign='right';
+    c.fillText('全'+r.rows.length+'名　出力日: '+schListToday()+'　('+(pg+1)+'/'+pages+')',W-M,M+34);
+    c.fillStyle='#2c3e6b';c.fillRect(M,M+72,W-M*2,4);
+    var y=M+HEAD;c.fillRect(M,y,W-M*2,TH);
+    c.fillStyle='#fff';c.font='bold 26px '+font;c.textAlign='center';
+    var x=M;cols.forEach(function(col){c.fillText(col.t,x+col.w/2,y+TH/2);x+=col.w;});
+    y+=TH;
+    r.rows.slice(pg*per,(pg+1)*per).forEach(function(it,i){
+      if(i%2){c.fillStyle='#f3f5f9';c.fillRect(M,y,W-M*2,RH);}
+      c.strokeStyle='#999';c.lineWidth=1.5;
+      var cx=M;cols.forEach(function(col){c.strokeRect(cx,y,col.w,RH);cx+=col.w;});
+      var cy=y+RH/2;cx=M;
+      c.textAlign='center';c.fillStyle='#777';c.font='20px '+font;c.fillText(String(pg*per+i+1),cx+cols[0].w/2,cy);cx+=cols[0].w;
+      c.fillStyle='#000';c.font='bold 28px '+font;c.fillText(String(it.p.num),cx+cols[1].w/2,cy);cx+=cols[1].w;
+      var dk=it.p.insurance==='協会1';
+      c.fillStyle=dk?'#1f5fa8':'#333';c.font=(dk?'bold ':'')+'24px '+font;c.fillText(insLabel(it.p.insurance),cx+cols[2].w/2,cy);cx+=cols[2].w;
+      c.textAlign='left';c.fillStyle='#000';c.font='bold 30px '+font;c.fillText(String(it.p.name||''),cx+14,cy,cols[3].w-20);cx+=cols[3].w;
+      c.textAlign='center';c.font='26px '+font;c.fillText(it.n+'日',cx+cols[4].w/2,cy);cx+=cols[4].w;
+      c.lineWidth=3;c.strokeStyle='#333';c.strokeRect(cx+cols[5].w/2-16,cy-16,32,32);
+      y+=RH;
+    });
+    c.textAlign='left';c.fillStyle='#555';c.font='22px '+font;
+    c.fillText('※ 受取：レセプトを受け取ったら□にチェック',M,y+30);
+    out.push(cv);
+  }
+  return out;
 }
 </script>
 <div id="printArea"></div>

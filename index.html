@@ -3215,16 +3215,33 @@ function ttsCurrentList(){
   var list=calcMonthFees(parseInt(ym.split('-')[0]),parseInt(ym.split('-')[1])-1).days[d]||[];
   return {ds:ds,list:list};
 }
+var ttsWarned=false;
 function ttsSay(text,onend){
-  if(!window.speechSynthesis){showToast('この端末は読み上げに対応していません');return;}
-  speechSynthesis.cancel();
+  if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){
+    pageDialog('この開き方では読み上げが使えません。\nSafariで開くか、ホーム画面に追加したアイコンから開いてください。');return;
+  }
+  var ss=window.speechSynthesis;
+  // iPhoneは cancel() の直後に speak() すると無音になることがあるため、話している時だけ止める
+  if(ss.speaking||ss.pending)ss.cancel();
+  if(ss.paused)ss.resume();
   var u=new SpeechSynthesisUtterance(text);
   u.lang='ja-JP';
+  u.volume=1;
   u.rate=Number((document.getElementById('ttsRate')||{}).value)||0.95;
-  var v=speechSynthesis.getVoices().filter(function(x){return /ja/i.test(x.lang);})[0];
-  if(v)u.voice=v;
+  var vs=ss.getVoices().filter(function(x){return /^ja/i.test(x.lang);});
+  if(vs.length)u.voice=vs[0];
+  var started=false;
+  u.onstart=function(){started=true;};
+  u.onerror=function(e){if(e&&e.error!=='interrupted'&&e.error!=='canceled')showToast('読み上げエラー（'+e.error+'）');};
   if(onend)u.onend=onend;
-  speechSynthesis.speak(u);
+  ss.speak(u);
+  // 2.5秒たっても話し始めなければ案内（マナーモードなど）
+  setTimeout(function(){
+    if(!started&&!ss.speaking&&!ttsWarned){
+      ttsWarned=true;
+      pageDialog('読み上げの音が出ていないようです。\n\n・iPhoneの横の「消音スイッチ（マナーモード）」をオフにしてください（画面上に🔕が出ていると音が出ません）\n・音量ボタンで音量を上げてください\n・それでも出ない場合は、Safariで開くかホーム画面のアイコンから開いてください');
+    }
+  },2500);
 }
 function ttsStart(){
   var c=ttsCurrentList();

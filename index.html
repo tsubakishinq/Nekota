@@ -446,6 +446,11 @@
 
 <!-- 予約 -->
 <div class="page" id="page-reserve" style="padding-bottom:110px">
+  <div id="netBar" style="display:flex;align-items:center;gap:8px;background:#eefbf3;border:1.5px solid #9bd3ac;border-radius:10px;padding:8px 10px;margin-bottom:12px;font-size:13px">
+    <span style="flex:1" id="netStatus">🌐 ネット予約：未設定</span>
+    <button type="button" class="limit-btn" onclick="netFetch(true)">更新</button>
+    <button type="button" class="limit-btn" onclick="netSettings()">設定</button>
+  </div>
   <div class="sch-ctrl">
     <button onclick="rsvChangeMonth(-1)">◀</button>
     <span id="rsvMonthLabel"></span>
@@ -1268,7 +1273,7 @@ function switchTab(name){
   if(name==='input')    renderKarteList();
   if(name==='summary')  renderSummary();
   if(name==='history')  renderHistory();
-  if(name==='reserve')  renderReserve();
+  if(name==='reserve')  {renderReserve();netStatusText();netFetch(false);}
   if(name==='patients') renderPatients();
   if(name==='schedule') renderSchedule();
 }
@@ -3540,6 +3545,8 @@ function renderReserve(){
   if(rsvD>dim)rsvD=dim;
   var cnt={};
   reservations.forEach(function(r){if(r.date.slice(0,7)===rsvDs(rsvY,rsvM,1).slice(0,7)){var d=Number(r.date.slice(8,10));cnt[d]=(cnt[d]||0)+1;}});
+  var ncnt={};
+  netRsv.forEach(function(r){if(r.date.slice(0,7)===rsvDs(rsvY,rsvM,1).slice(0,7)){var d=Number(r.date.slice(8,10));ncnt[d]=(ncnt[d]||0)+1;}});
   var t=new Date(),todayDs=rsvDs(t.getFullYear(),t.getMonth(),t.getDate());
   var hols=getHolidays(rsvY,rsvM);
   var html='';
@@ -3549,7 +3556,8 @@ function renderReserve(){
     var off=dow===0||hols.indexOf(d)!==-1;
     html+='<div class="rsv-cell'+(d===rsvD?' sel':'')+'" style="'+(off?'background:#f6f6f6;':'')+'" onclick="rsvPick('+d+')">'+
       '<div class="dn" style="color:'+(dow===0?'#e74c3c':dow===6?'#3498db':ds===todayDs?'var(--accent)':'var(--ink)')+'">'+d+(ds===todayDs?'<span style="font-size:9px"> 今日</span>':'')+'</div>'+
-      (cnt[d]?'<div class="cnt">'+cnt[d]+'件</div>':'')+'</div>';
+      (cnt[d]?'<div class="cnt">'+cnt[d]+'件</div>':'')+
+      (ncnt[d]?'<div class="cnt" style="background:#06c755">🌐'+ncnt[d]+'</div>':'')+'</div>';
   }
   document.getElementById('rsvCal').innerHTML=html;
   renderReserveDay();
@@ -3559,7 +3567,15 @@ function renderReserveDay(){
   var list=reservations.filter(function(r){return r.date===ds;}).sort(function(a,b){return a.time<b.time?-1:a.time>b.time?1:0;});
   var times='';
   for(var h=8;h<=20;h++){['00','15','30','45'].forEach(function(mm){var v=String(h).padStart(2,'0')+':'+mm;times+='<option'+(v==='10:00'?' selected':'')+'>'+v+'</option>';});}
-  var html='<div style="font-size:17px;font-weight:700;margin:4px 0 10px">'+(rsvM+1)+'月'+rsvD+'日（'+w+'）の予約　<span style="color:var(--accent)">'+list.length+'件</span></div>';
+  var nl=netRsv.filter(function(r){return r.date===ds;}).sort(function(a,b){return a.time<b.time?-1:a.time>b.time?1:0;});
+  var html='<div style="font-size:17px;font-weight:700;margin:4px 0 10px">'+(rsvM+1)+'月'+rsvD+'日（'+w+'）の予約　<span style="color:var(--accent)">'+(list.length+nl.length)+'件</span></div>';
+  html+=nl.map(function(r){
+    return '<div class="rsv-item" style="border-color:#9bd3ac;background:#f6fdf8"><div class="rsv-time">'+rsvEsc(r.time)+'</div>'+
+      '<div class="rsv-name"><span style="font-size:11px;background:#06c755;color:#fff;border-radius:4px;padding:1px 5px;vertical-align:middle">🌐ネット</span> '+
+      (r.num?'<span style="font-family:DM Mono,monospace;color:var(--ink-light);font-size:14px">No.'+rsvEsc(r.num)+'</span> ':'')+rsvEsc(r.name)+
+      '<div class="rsv-memo">'+rsvEsc(r.kind)+(r.tel?'　☎ '+rsvEsc(r.tel):'')+(r.second?'<br>第2希望：'+rsvEsc(r.second):'')+(r.memo?'<br>'+rsvEsc(r.memo):'')+'</div></div>'+
+      '<div style="display:flex;flex-direction:column;gap:6px"><button class="rsv-copy" onclick="rsvCopyNet('+r.row+',this)">📋 確認文</button></div></div>';
+  }).join('');
   html+=list.length?list.map(function(r){
     return '<div class="rsv-item"><div class="rsv-time">'+rsvEsc(r.time)+'</div>'+
       '<div class="rsv-name">'+(r.num?'<span style="font-family:DM Mono,monospace;color:var(--ink-light);font-size:14px">No.'+rsvEsc(r.num)+'</span> ':'')+rsvEsc(r.name)+
@@ -3595,6 +3611,59 @@ function rsvAdd(){
     pid:p?p.id:null,num:p?String(p.num):'',name:p?p.name:who,memo:document.getElementById('rsvMemo').value.trim()};
   reservations.push(item);saveRsv();renderReserve();
   showToast('✓ '+item.time+' '+item.name+' を予約しました');
+}
+// ===== ネット予約（予約ページ→Googleスプレッドシート）を読み込んで表示 =====
+const NET_CFG_KEY='sekkotsu_net_cfg',NET_RSV_KEY='sekkotsu_net_rsv';
+let netCfg=JSON.parse(localStorage.getItem(NET_CFG_KEY)||'{}'); // {url,key} この端末だけに保存
+let netRsv=JSON.parse(localStorage.getItem(NET_RSV_KEY)||'[]');
+let netAt=0;
+function netNormDate(s){
+  var m=String(s||'').match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
+  return m?m[1]+'-'+String(m[2]).padStart(2,'0')+'-'+String(m[3]).padStart(2,'0'):'';
+}
+function netStatusText(msg){
+  var el=document.getElementById('netStatus');if(!el)return;
+  if(msg){el.textContent=msg;return;}
+  if(!netCfg.url){el.textContent='🌐 ネット予約：未設定（設定を押してください）';return;}
+  var t=new Date(netAt||0);
+  el.textContent='🌐 ネット予約 '+netRsv.length+'件'+(netAt?'　更新 '+t.getHours()+':'+String(t.getMinutes()).padStart(2,'0'):'');
+}
+function netFetch(force){
+  if(!netCfg.url||!netCfg.key){netStatusText();if(force)netSettings();return;}
+  if(!force&&Date.now()-netAt<60000)return;
+  netStatusText('🌐 読み込み中…');
+  fetch(netCfg.url+(netCfg.url.indexOf('?')===-1?'?':'&')+'key='+encodeURIComponent(netCfg.key))
+    .then(function(r){return r.text();})
+    .then(function(t){
+      if(t.trim()==='ng'){netStatusText('🌐 合言葉が違います（設定を確認）');return;}
+      var d=JSON.parse(t);
+      netRsv=(d.rows||[]).map(function(r){return {row:r.row,ts:r.ts,date:netNormDate(r.date),time:String(r.time||'').replace(/^'/,'').slice(0,5).replace(/:$/,''),
+        name:r.name,kind:r.kind,num:String(r.num||'').replace(/^'/,''),tel:String(r.tel||'').replace(/^'/,''),second:String(r.second||'').replace(/^'/,''),memo:r.memo};}).filter(function(r){return r.date;});
+      try{localStorage.setItem(NET_RSV_KEY,JSON.stringify(netRsv));}catch(e){}
+      netAt=Date.now();netStatusText();
+      if(document.getElementById('page-reserve').classList.contains('active'))renderReserve();
+    })
+    .catch(function(){netStatusText('🌐 読み込めませんでした（電波・設定を確認）');});
+}
+function netSettings(){
+  var body=document.getElementById('pageDlgBody');
+  pageDialog('','保存する',function(){
+    netCfg={url:document.getElementById('netUrlIn').value.trim(),key:document.getElementById('netKeyIn').value.trim()};
+    localStorage.setItem(NET_CFG_KEY,JSON.stringify(netCfg));
+    netFetch(true);
+  });
+  body.innerHTML='<b>🌐 ネット予約の設定</b><div style="font-size:12px;color:var(--ink-light);margin:6px 0 10px;line-height:1.6">Apps ScriptのウェブアプリURLと合言葉を入れてください。この端末の中にだけ保存されます。</div>'+
+    '<div style="font-size:13px;font-weight:700">URL</div><input id="netUrlIn" type="url" style="width:100%;box-sizing:border-box;font-size:14px;padding:10px;border:1.5px solid var(--border);border-radius:8px;margin:4px 0 10px" placeholder="https://script.google.com/macros/s/…/exec">'+
+    '<div style="font-size:13px;font-weight:700">合言葉</div><input id="netKeyIn" type="text" autocapitalize="off" autocorrect="off" style="width:100%;box-sizing:border-box;font-size:14px;padding:10px;border:1.5px solid var(--border);border-radius:8px;margin-top:4px">';
+  document.getElementById('netUrlIn').value=netCfg.url||'';
+  document.getElementById('netKeyIn').value=netCfg.key||'';
+}
+function rsvCopyNet(row,btn){
+  var r=netRsv.find(function(x){return x.row===row;});
+  if(!r)return;
+  var t=rsvMsgText(r);
+  var ok=function(){btn.classList.add('done');btn.textContent='✓ コピー済';showToast('✓ コピーしました。LINE公式アカウントのトークに貼り付けて送信してください');};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok,function(){pageDialog(t);});else pageDialog(t);
 }
 // 予約の確認メッセージをコピー（LINE公式アカウントのトークに貼り付けて送る）
 function rsvMsgText(r){

@@ -271,6 +271,8 @@
   .rsv-time{font-family:'DM Mono',monospace;font-size:20px;font-weight:700;color:#2c3e6b;min-width:62px;}
   .rsv-name{flex:1;font-size:17px;font-weight:700;}
   .rsv-memo{font-size:12px;color:var(--ink-light);font-weight:400;margin-top:2px;}
+  .rsv-copy{border:1.5px solid #06c755;background:#eefbf3;color:#05a547;border-radius:7px;padding:6px 8px;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;}
+  .rsv-copy.done{background:#06c755;color:#fff;}
   .rsv-del{border:1.5px solid #e6b0aa;background:#fdf2f0;color:var(--accent);border-radius:7px;padding:6px 10px;font-size:13px;font-weight:700;cursor:pointer;}
   .limit-btn{background:var(--bg);border:1.5px solid var(--border);border-radius:7px;padding:6px 10px;font-size:13px;font-family:'Noto Sans JP',sans-serif;cursor:pointer;color:var(--ink);font-weight:700;}
   .limit-btn:active{background:var(--border);}
@@ -3562,7 +3564,8 @@ function renderReserveDay(){
     return '<div class="rsv-item"><div class="rsv-time">'+rsvEsc(r.time)+'</div>'+
       '<div class="rsv-name">'+(r.num?'<span style="font-family:DM Mono,monospace;color:var(--ink-light);font-size:14px">No.'+rsvEsc(r.num)+'</span> ':'')+rsvEsc(r.name)+
       (r.memo?'<div class="rsv-memo">'+rsvEsc(r.memo)+'</div>':'')+'</div>'+
-      '<button class="rsv-del" onclick="rsvDelete('+r.id+')">削除</button></div>';
+      '<div style="display:flex;flex-direction:column;gap:6px"><button class="rsv-copy" onclick="rsvCopyMsg('+r.id+',this)">📋 確認文</button>'+
+      '<button class="rsv-del" onclick="rsvDelete('+r.id+')">削除</button></div></div>';
   }).join(''):'<div class="empty-state" style="margin:10px 0 16px">この日の予約はありません</div>';
   html+='<div class="sch-day-add" style="margin-top:12px">'+
     '<div style="font-size:13px;font-weight:700;margin-bottom:8px">＋ この日に予約を入れる</div>'+
@@ -3592,6 +3595,21 @@ function rsvAdd(){
     pid:p?p.id:null,num:p?String(p.num):'',name:p?p.name:who,memo:document.getElementById('rsvMemo').value.trim()};
   reservations.push(item);saveRsv();renderReserve();
   showToast('✓ '+item.time+' '+item.name+' を予約しました');
+}
+// 予約の確認メッセージをコピー（LINE公式アカウントのトークに貼り付けて送る）
+function rsvMsgText(r){
+  var p=r.date.split('-'),d=new Date(Number(p[0]),Number(p[1])-1,Number(p[2]));
+  var w=['日','月','火','水','木','金','土'][d.getDay()];
+  var nm=String(r.name||'').replace(/（.*?）|\(.*?\)/g,'').trim();
+  return nm+' 様\n\nご予約を承りました。\n\n📅 '+Number(p[1])+'月'+Number(p[2])+'日('+w+') '+String(r.time).replace(/^0/,'')+'\n\nご来院をお待ちしております。\n変更・キャンセルの際はこちらのLINEでご連絡ください。\n\nつばき鍼灸整骨院';
+}
+function rsvCopyMsg(id,btn){
+  var r=reservations.find(function(x){return x.id===id;});
+  if(!r)return;
+  var t=rsvMsgText(r);
+  var ok=function(){btn.classList.add('done');btn.textContent='✓ コピー済';showToast('✓ コピーしました。LINE公式アカウントのトークに貼り付けて送信してください');};
+  var fb=function(){var a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();try{document.execCommand('copy');ok();}catch(e){pageDialog('コピーできませんでした。下の文章を長押ししてコピーしてください。\n\n'+t);}a.remove();};
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(ok,fb);else fb();
 }
 function rsvDelete(id){
   var r=reservations.find(function(x){return x.id===id;});

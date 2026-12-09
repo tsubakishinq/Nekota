@@ -111,7 +111,7 @@
   <div class="card note" style="margin-top:16px">
     ・ボタンを押すとLINEが開き、ご予約の内容が入力された状態になります。<b>そのまま「送信」を押してください。</b><br>
     ・送信後、院からご予約の確定をLINEでご連絡します。確定のご連絡までは予約は確定していません。<br>
-    ・受付時間：平日 9:00〜11:40 / 13:00〜19:40、土曜 9:00〜14:40、日曜休診
+    ・受付時間：平日 9:00〜11:40 / 13:00〜19:40、土曜 9:00〜14:40<br>・休診日：日曜・祝日・第3水曜日
   </div>
 </main>
 
@@ -135,6 +135,37 @@ function load(k){try{return localStorage.getItem('yoyaku_'+k)||'';}catch(e){retu
 
 function fmtDate(d){return (d.getMonth()+1)+'月'+d.getDate()+'日('+W[d.getDay()]+')';}
 
+// ===== 休診日：日曜・祝日・第3水曜日 =====
+var _hol={};
+function jpHolidays(y){
+  if(_hol[y])return _hol[y];
+  var h={},k=function(m,d){return m+'-'+d;},add=function(m,d){h[k(m,d)]=1;};
+  var nthMon=function(m,n){var f=new Date(y,m-1,1).getDay();return 1+((8-f)%7)+(n-1)*7;};
+  add(1,1);add(1,nthMon(1,2));add(2,11);add(2,23);
+  add(3,Math.floor(20.8431+0.242194*(y-1980)-Math.floor((y-1980)/4)));
+  add(4,29);add(5,3);add(5,4);add(5,5);add(7,nthMon(7,3));add(8,11);add(9,nthMon(9,3));
+  add(9,Math.floor(23.2488+0.242194*(y-1980)-Math.floor((y-1980)/4)));
+  add(10,nthMon(10,2));add(11,3);add(11,23);
+  var base=Object.keys(h).map(function(s){var p=s.split('-');return new Date(y,p[0]-1,Number(p[1]));});
+  // 振替休日：日曜の祝日の次の平日
+  base.forEach(function(d){
+    if(d.getDay()!==0)return;
+    var n=new Date(d);
+    do{n.setDate(n.getDate()+1);}while(h[k(n.getMonth()+1,n.getDate())]);
+    if(n.getFullYear()===y)add(n.getMonth()+1,n.getDate());
+  });
+  // 国民の休日：祝日にはさまれた日
+  for(var m=1;m<=12;m++){var dim=new Date(y,m,0).getDate();for(var d=2;d<dim;d++){
+    if(h[k(m,d-1)]&&h[k(m,d+1)]&&!h[k(m,d)]&&new Date(y,m-1,d).getDay()!==0)add(m,d);
+  }}
+  return (_hol[y]=h);
+}
+function isClosed(dt){
+  if(CLOSED_WEEKDAYS.indexOf(dt.getDay())!==-1)return '日曜';
+  if(jpHolidays(dt.getFullYear())[(dt.getMonth()+1)+'-'+dt.getDate()])return '祝日';
+  if(dt.getDay()===3&&Math.ceil(dt.getDate()/7)===3)return '第3水曜';
+  return '';
+}
 var calMonth={1:null,2:null};
 function dayStart(d){var x=new Date(d);x.setHours(0,0,0,0);return x;}
 function buildDays(n){
@@ -150,11 +181,11 @@ function buildDays(n){
   for(var i=0;i<first;i++)html+='<div></div>';
   var sel=state['d'+n];
   for(var d=1;d<=dim;d++){
-    var dt=new Date(y,m,d),ok=dt>=today&&dt<=last&&CLOSED_WEEKDAYS.indexOf(dt.getDay())===-1;
+    var dt=new Date(y,m,d),cl=isClosed(dt),ok=dt>=today&&dt<=last&&!cl;
     var on=sel&&sel.getTime()===dt.getTime();
-    html+='<button type="button" class="cd'+(ok?' ok':' off')+(dt.getDay()===6?' sat':'')+(dt.getTime()===today.getTime()?' today':'')+(on?' on':'')+'"'+(ok?' data-d="'+d+'"':' disabled')+'>'+d+'</button>';
+    html+='<button type="button" class="cd'+(ok?' ok':' off')+(dt.getDay()===6?' sat':'')+(dt.getTime()===today.getTime()?' today':'')+(on?' on':'')+'"'+(ok?' data-d="'+d+'"':' disabled')+'>'+d+(cl&&dt>=today?'<div style="font-size:9px;line-height:1;color:var(--accent)">休</div>':'')+'</button>';
   }
-  html+='</div><div class="note" style="margin-top:6px">※日曜は休診のため選べません</div>';
+  html+='</div><div class="note" style="margin-top:6px">※日曜・祝日・第3水曜日は休診のため選べません</div>';
   box.innerHTML=html;
   box.querySelectorAll('[data-mv]').forEach(function(b){b.onclick=function(){calMonth[n]=new Date(y,m+Number(b.getAttribute('data-mv')),1);buildDays(n);};});
   box.querySelectorAll('.cd[data-d]').forEach(function(b){

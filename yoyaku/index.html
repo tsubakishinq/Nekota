@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ご予約 | つばき鍼灸整骨院</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#f6f4f1;--surface:#fff;--ink:#222;--ink-light:#6b6b6b;--border:#e2ddd6;
+    --accent:#c0392b;--accent-light:#fbecea;--line:#06c755;--line-dark:#05a547;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:'Noto Sans JP',sans-serif;font-size:16px;line-height:1.6;}
+  header{background:var(--accent);color:#fff;padding:18px 16px 16px;text-align:center;}
+  header h1{margin:0;font-size:21px;}
+  header p{margin:4px 0 0;font-size:13px;opacity:.9;}
+  main{max-width:520px;margin:0 auto;padding:16px 16px 40px;}
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px;margin-bottom:14px;}
+  .card h2{margin:0 0 10px;font-size:16px;}
+  label.f{display:block;font-size:14px;font-weight:700;margin:14px 0 6px;}
+  label.f:first-of-type{margin-top:0;}
+  .req{color:var(--accent);font-size:12px;margin-left:4px;}
+  .opt{color:var(--ink-light);font-size:12px;font-weight:400;margin-left:4px;}
+  input[type=text],input[type=tel],select,textarea{width:100%;font-size:17px;font-family:inherit;padding:12px;border:1.5px solid var(--border);border-radius:10px;background:#fcfbf9;color:var(--ink);}
+  textarea{height:84px;resize:vertical;}
+  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);background:#fff;}
+  .seg{display:flex;gap:8px;}
+  .seg button{flex:1;padding:12px 6px;border:1.5px solid var(--border);background:#fcfbf9;border-radius:10px;font-size:15px;font-family:inherit;font-weight:700;color:var(--ink);cursor:pointer;}
+  .seg button.on{background:var(--accent);border-color:var(--accent);color:#fff;}
+  .days{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;-webkit-overflow-scrolling:touch;}
+  .day{flex:0 0 62px;border:1.5px solid var(--border);background:#fcfbf9;border-radius:10px;padding:8px 0;text-align:center;cursor:pointer;font-family:inherit;color:var(--ink);}
+  .day .m{font-size:11px;color:var(--ink-light);}
+  .day .d{font-size:20px;font-weight:700;line-height:1.2;}
+  .day .w{font-size:12px;}
+  .day.sat .w{color:#2a73c5;}
+  .day.on{background:var(--accent);border-color:var(--accent);color:#fff;}
+  .day.on .m,.day.on .w{color:#fff;}
+  .times{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
+  .tm{padding:10px 0;border:1.5px solid var(--border);background:#fcfbf9;border-radius:10px;font-size:16px;font-weight:700;font-family:inherit;color:var(--ink);cursor:pointer;}
+  .tm.on{background:var(--accent);border-color:var(--accent);color:#fff;}
+  .tlabel{font-size:12px;color:var(--ink-light);margin:10px 0 6px;}
+  .pick{margin-top:10px;font-size:15px;font-weight:700;color:var(--accent);min-height:24px;}
+  .btn-line{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:16px;border:none;border-radius:14px;background:var(--line);color:#fff;font-size:18px;font-weight:700;font-family:inherit;cursor:pointer;box-shadow:0 3px 0 var(--line-dark);}
+  .btn-line:active{transform:translateY(2px);box-shadow:0 1px 0 var(--line-dark);}
+  .btn-sub{display:block;width:100%;margin-top:10px;padding:12px;border:1.5px solid var(--border);border-radius:12px;background:var(--surface);font-size:14px;font-family:inherit;color:var(--ink);cursor:pointer;}
+  .note{font-size:13px;color:var(--ink-light);line-height:1.7;}
+  .err{color:var(--accent);font-size:14px;font-weight:700;margin-top:10px;min-height:20px;}
+  .preview{white-space:pre-wrap;background:#f1f8f3;border:1px dashed #9bd3ac;border-radius:10px;padding:10px 12px;font-size:14px;margin-top:10px;display:none;}
+  .toggle-2nd{background:none;border:none;color:var(--accent);font-weight:700;font-size:14px;padding:6px 0;cursor:pointer;font-family:inherit;}
+</style>
+</head>
+<body>
+<header>
+  <h1>ご予約</h1>
+  <p>つばき鍼灸整骨院</p>
+</header>
+<main>
+  <div class="card">
+    <label class="f">お名前<span class="req">必須</span></label>
+    <input type="text" id="name" placeholder="例：山田 花子" autocomplete="name">
+
+    <label class="f">ご来院は<span class="req">必須</span></label>
+    <div class="seg" id="kind">
+      <button type="button" data-v="2回目以降">2回目以降</button>
+      <button type="button" data-v="初めて">初めて</button>
+    </div>
+
+    <div id="numWrap" style="margin-top:14px">
+      <label class="f">診察券番号<span class="opt">わかれば</span></label>
+      <input type="tel" id="num" placeholder="例：1045" inputmode="numeric">
+    </div>
+
+    <label class="f">お電話番号<span class="opt">任意</span></label>
+    <input type="tel" id="tel" placeholder="例：090-1234-5678" autocomplete="tel">
+  </div>
+
+  <div class="card">
+    <h2>ご希望の日時<span class="req">必須</span></h2>
+    <div class="days" id="days1"></div>
+    <div id="times1"></div>
+    <div class="pick" id="pick1"></div>
+
+    <button type="button" class="toggle-2nd" id="toggle2">＋ 第2希望も入れる</button>
+    <div id="second" style="display:none">
+      <h2 style="margin-top:8px">第2希望<span class="opt">任意</span></h2>
+      <div class="days" id="days2"></div>
+      <div id="times2"></div>
+      <div class="pick" id="pick2"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <label class="f">気になるところ・ご相談<span class="opt">任意</span></label>
+    <textarea id="memo" placeholder="例：腰が痛い／首から肩にかけて重い など"></textarea>
+  </div>
+
+  <button type="button" class="btn-line" onclick="sendLine()">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 3C6.48 3 2 6.6 2 11.04c0 3.98 3.55 7.31 8.35 7.94.33.07.77.22.88.5.1.25.07.64.03.9l-.14.85c-.04.25-.2.98.86.53 1.06-.44 5.72-3.37 7.8-5.77C21.22 14.4 22 12.8 22 11.04 22 6.6 17.52 3 12 3z"/></svg>
+    LINEで予約を送る
+  </button>
+  <div class="err" id="err"></div>
+  <div class="preview" id="preview"></div>
+  <button type="button" class="btn-sub" onclick="copyText()">LINEが開かないときは：内容をコピーする</button>
+
+  <div class="card note" style="margin-top:16px">
+    ・ボタンを押すとLINEが開き、ご予約の内容が入力された状態になります。<b>そのまま「送信」を押してください。</b><br>
+    ・送信後、院からご予約の確定をLINEでご連絡します。確定のご連絡までは予約は確定していません。<br>
+    ・日曜・祝日は休診です。
+  </div>
+</main>
+
+<script>
+// ===== 設定（院に合わせて変更） =====
+var LINE_ID='@pgo3246s';           // 院のLINE公式アカウントID
+var DAYS_AHEAD=30;                 // 何日先まで選べるか
+var CLOSED_WEEKDAYS=[0];           // 休診曜日（0=日,1=月…6=土）
+var TIMES_AM=['9:00','9:30','10:00','10:30','11:00','11:30'];
+var TIMES_PM=['15:00','15:30','16:00','16:30','17:00','17:30','18:00','18:30','19:00','19:30'];
+var TIMES_SAT_PM=['15:00','15:30','16:00','16:30','17:00']; // 土曜午後
+
+var W=['日','月','火','水','木','金','土'];
+var state={kind:'',d1:null,t1:'',d2:null,t2:''};
+
+function store(k,v){try{localStorage.setItem('yoyaku_'+k,v);}catch(e){}}
+function load(k){try{return localStorage.getItem('yoyaku_'+k)||'';}catch(e){return '';}}
+
+function fmtDate(d){return (d.getMonth()+1)+'月'+d.getDate()+'日('+W[d.getDay()]+')';}
+
+function buildDays(n){
+  var box=document.getElementById('days'+n),html='',t=new Date();
+  t.setHours(0,0,0,0);
+  for(var i=0;i<=DAYS_AHEAD;i++){
+    var d=new Date(t.getFullYear(),t.getMonth(),t.getDate()+i);
+    if(CLOSED_WEEKDAYS.indexOf(d.getDay())!==-1)continue;
+    html+='<button type="button" class="day'+(d.getDay()===6?' sat':'')+'" data-i="'+i+'">'+
+      '<div class="m">'+(i===0?'今日':i===1?'明日':(d.getMonth()+1)+'月')+'</div>'+
+      '<div class="d">'+d.getDate()+'</div><div class="w">'+W[d.getDay()]+'</div></button>';
+  }
+  box.innerHTML=html;
+  box.querySelectorAll('.day').forEach(function(b){
+    b.onclick=function(){
+      var i=Number(b.getAttribute('data-i')),t2=new Date();
+      state['d'+n]=new Date(t2.getFullYear(),t2.getMonth(),t2.getDate()+i);
+      state['t'+n]='';
+      box.querySelectorAll('.day').forEach(function(x){x.classList.toggle('on',x===b);});
+      buildTimes(n);update();
+    };
+  });
+}
+function buildTimes(n){
+  var d=state['d'+n],box=document.getElementById('times'+n);
+  if(!d){box.innerHTML='';return;}
+  var now=new Date(),isToday=d.toDateString()===now.toDateString();
+  var pm=d.getDay()===6?TIMES_SAT_PM:TIMES_PM;
+  var ok=function(t){if(!isToday)return true;var p=t.split(':');return Number(p[0])*60+Number(p[1])>now.getHours()*60+now.getMinutes()+30;};
+  var sec=function(label,arr){
+    arr=arr.filter(ok);
+    if(!arr.length)return '';
+    return '<div class="tlabel">'+label+'</div><div class="times">'+arr.map(function(t){return '<button type="button" class="tm" data-t="'+t+'">'+t+'</button>';}).join('')+'</div>';
+  };
+  var html=sec('午前',TIMES_AM)+sec('午後',pm);
+  box.innerHTML=html||'<div class="note" style="margin-top:8px">この日は受付時間が終わりました。別の日をお選びください。</div>';
+  box.querySelectorAll('.tm').forEach(function(b){
+    b.onclick=function(){
+      state['t'+n]=b.getAttribute('data-t');
+      box.querySelectorAll('.tm').forEach(function(x){x.classList.toggle('on',x===b);});
+      update();
+    };
+  });
+}
+function update(){
+  [1,2].forEach(function(n){
+    var d=state['d'+n],t=state['t'+n];
+    document.getElementById('pick'+n).textContent=d?('→ '+fmtDate(d)+(t?' '+t:'　（時間を選んでください）')):'';
+  });
+  document.getElementById('err').textContent='';
+}
+function buildMessage(){
+  var name=document.getElementById('name').value.trim();
+  var num=document.getElementById('num').value.trim();
+  var tel=document.getElementById('tel').value.trim();
+  var memo=document.getElementById('memo').value.trim();
+  if(!name)return {err:'お名前を入れてください'};
+  if(!state.kind)return {err:'「2回目以降」か「初めて」を選んでください'};
+  if(!state.d1||!state.t1)return {err:'ご希望の日にちと時間を選んでください'};
+  var lines=['【ご予約希望】','お名前：'+name,'ご来院：'+state.kind];
+  if(state.kind!=='初めて'&&num)lines.push('診察券番号：'+num);
+  if(tel)lines.push('お電話：'+tel);
+  lines.push('第1希望：'+fmtDate(state.d1)+' '+state.t1);
+  if(state.d2&&state.t2)lines.push('第2希望：'+fmtDate(state.d2)+' '+state.t2);
+  if(memo)lines.push('ご相談：'+memo);
+  return {text:lines.join('\n'),name:name,num:num,tel:tel};
+}
+function sendLine(){
+  var r=buildMessage();
+  if(r.err){document.getElementById('err').textContent=r.err;return;}
+  store('name',r.name);store('num',r.num);store('tel',r.tel);store('kind',state.kind);
+  var pv=document.getElementById('preview');pv.style.display='block';pv.textContent=r.text;
+  location.href='https://line.me/R/oaMessage/'+LINE_ID+'/?'+encodeURIComponent(r.text);
+}
+function copyText(){
+  var r=buildMessage();
+  if(r.err){document.getElementById('err').textContent=r.err;return;}
+  var pv=document.getElementById('preview');pv.style.display='block';pv.textContent=r.text;
+  var done=function(){document.getElementById('err').textContent='コピーしました。LINEの「つばき鍼灸整骨院」のトークに貼り付けて送信してください。';};
+  if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(r.text).then(done,function(){fallbackCopy(r.text);done();});}
+  else{fallbackCopy(r.text);done();}
+}
+function fallbackCopy(t){var a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();try{document.execCommand('copy');}catch(e){}a.remove();}
+
+document.querySelectorAll('#kind button').forEach(function(b){
+  b.onclick=function(){
+    state.kind=b.getAttribute('data-v');
+    document.querySelectorAll('#kind button').forEach(function(x){x.classList.toggle('on',x===b);});
+    document.getElementById('numWrap').style.display=state.kind==='初めて'?'none':'';
+    update();
+  };
+});
+document.getElementById('toggle2').onclick=function(){
+  document.getElementById('second').style.display='';this.style.display='none';
+};
+// 前回入力した内容を入れておく
+document.getElementById('name').value=load('name');
+document.getElementById('num').value=load('num');
+document.getElementById('tel').value=load('tel');
+var k=load('kind');
+if(k){var kb=document.querySelector('#kind button[data-v="'+k+'"]');if(kb)kb.click();}
+buildDays(1);buildDays(2);update();
+</script>
+</body>
+</html>

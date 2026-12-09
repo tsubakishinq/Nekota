@@ -28,14 +28,19 @@
   .seg{display:flex;gap:8px;}
   .seg button{flex:1;padding:12px 6px;border:1.5px solid var(--border);background:#fcfbf9;border-radius:10px;font-size:15px;font-family:inherit;font-weight:700;color:var(--ink);cursor:pointer;}
   .seg button.on{background:var(--accent);border-color:var(--accent);color:#fff;}
-  .days{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;-webkit-overflow-scrolling:touch;}
-  .day{flex:0 0 62px;border:1.5px solid var(--border);background:#fcfbf9;border-radius:10px;padding:8px 0;text-align:center;cursor:pointer;font-family:inherit;color:var(--ink);}
-  .day .m{font-size:11px;color:var(--ink-light);}
-  .day .d{font-size:20px;font-weight:700;line-height:1.2;}
-  .day .w{font-size:12px;}
-  .day.sat .w{color:#2a73c5;}
-  .day.on{background:var(--accent);border-color:var(--accent);color:#fff;}
-  .day.on .m,.day.on .w{color:#fff;}
+  .cal-nav{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;}
+  .cal-nav button{width:40px;height:40px;border:1.5px solid var(--border);background:#fcfbf9;border-radius:10px;font-size:18px;font-weight:700;cursor:pointer;color:var(--ink);}
+  .cal-nav button:disabled{opacity:.3;cursor:default;}
+  .cal-nav b{font-size:18px;}
+  .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;}
+  .cal .wd{text-align:center;font-size:12px;font-weight:700;color:var(--ink-light);padding:4px 0;}
+  .cal .wd.sun{color:var(--accent);} .cal .wd.sat{color:#2a73c5;}
+  .cd{aspect-ratio:1/1;border:1.5px solid transparent;background:none;border-radius:10px;font-size:17px;font-weight:700;font-family:inherit;color:var(--ink);cursor:pointer;padding:0;}
+  .cd.ok{background:#fcfbf9;border-color:var(--border);}
+  .cd.sat{color:#2a73c5;}
+  .cd.today{border-color:var(--ink);}
+  .cd.off{color:#ccc;cursor:default;font-weight:400;}
+  .cd.on{background:var(--accent);border-color:var(--accent);color:#fff;}
   .times{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
   .tm{padding:10px 0;border:1.5px solid var(--border);background:#fcfbf9;border-radius:10px;font-size:16px;font-weight:700;font-family:inherit;color:var(--ink);cursor:pointer;}
   .tm.on{background:var(--accent);border-color:var(--accent);color:#fff;}
@@ -77,14 +82,14 @@
 
   <div class="card">
     <h2>ご希望の日時<span class="req">必須</span></h2>
-    <div class="days" id="days1"></div>
+    <div id="days1"></div>
     <div id="times1"></div>
     <div class="pick" id="pick1"></div>
 
     <button type="button" class="toggle-2nd" id="toggle2">＋ 第2希望も入れる</button>
     <div id="second" style="display:none">
       <h2 style="margin-top:8px">第2希望<span class="opt">任意</span></h2>
-      <div class="days" id="days2"></div>
+      <div id="days2"></div>
       <div id="times2"></div>
       <div class="pick" id="pick2"></div>
     </div>
@@ -106,18 +111,21 @@
   <div class="card note" style="margin-top:16px">
     ・ボタンを押すとLINEが開き、ご予約の内容が入力された状態になります。<b>そのまま「送信」を押してください。</b><br>
     ・送信後、院からご予約の確定をLINEでご連絡します。確定のご連絡までは予約は確定していません。<br>
-    ・日曜・祝日は休診です。
+    ・受付時間：平日 9:00〜11:40 / 13:00〜19:40、土曜 9:00〜14:40、日曜休診
   </div>
 </main>
 
 <script>
 // ===== 設定（院に合わせて変更） =====
 var LINE_ID='@pgo3246s';           // 院のLINE公式アカウントID
-var DAYS_AHEAD=30;                 // 何日先まで選べるか
+var DAYS_AHEAD=60;                 // 何日先まで選べるか
 var CLOSED_WEEKDAYS=[0];           // 休診曜日（0=日,1=月…6=土）
-var TIMES_AM=['9:00','9:30','10:00','10:30','11:00','11:30'];
-var TIMES_PM=['15:00','15:30','16:00','16:30','17:00','17:30','18:00','18:30','19:00','19:30'];
-var TIMES_SAT_PM=['15:00','15:30','16:00','16:30','17:00']; // 土曜午後
+var STEP=20;                       // 予約の間隔（分）
+// 受付時間：平日 9:00〜11:40 / 13:00〜19:40、土曜 9:00〜14:40
+function slots(from,to){var a=[],f=from.split(':'),t=to.split(':'),m=Number(f[0])*60+Number(f[1]),e=Number(t[0])*60+Number(t[1]);for(;m<=e;m+=STEP)a.push(Math.floor(m/60)+':'+String(m%60).padStart(2,'0'));return a;}
+var TIMES_AM=slots('9:00','11:40');
+var TIMES_PM=slots('13:00','19:40');
+var TIMES_SAT=slots('9:00','14:40');
 
 var W=['日','月','火','水','木','金','土'];
 var state={kind:'',d1:null,t1:'',d2:null,t2:''};
@@ -127,24 +135,33 @@ function load(k){try{return localStorage.getItem('yoyaku_'+k)||'';}catch(e){retu
 
 function fmtDate(d){return (d.getMonth()+1)+'月'+d.getDate()+'日('+W[d.getDay()]+')';}
 
+var calMonth={1:null,2:null};
+function dayStart(d){var x=new Date(d);x.setHours(0,0,0,0);return x;}
 function buildDays(n){
-  var box=document.getElementById('days'+n),html='',t=new Date();
-  t.setHours(0,0,0,0);
-  for(var i=0;i<=DAYS_AHEAD;i++){
-    var d=new Date(t.getFullYear(),t.getMonth(),t.getDate()+i);
-    if(CLOSED_WEEKDAYS.indexOf(d.getDay())!==-1)continue;
-    html+='<button type="button" class="day'+(d.getDay()===6?' sat':'')+'" data-i="'+i+'">'+
-      '<div class="m">'+(i===0?'今日':i===1?'明日':(d.getMonth()+1)+'月')+'</div>'+
-      '<div class="d">'+d.getDate()+'</div><div class="w">'+W[d.getDay()]+'</div></button>';
+  var box=document.getElementById('days'+n),today=dayStart(new Date());
+  var last=new Date(today.getFullYear(),today.getMonth(),today.getDate()+DAYS_AHEAD);
+  if(!calMonth[n])calMonth[n]=new Date(today.getFullYear(),today.getMonth(),1);
+  var cm=calMonth[n],y=cm.getFullYear(),m=cm.getMonth();
+  var first=new Date(y,m,1).getDay(),dim=new Date(y,m+1,0).getDate();
+  var canPrev=new Date(y,m,1)>new Date(today.getFullYear(),today.getMonth(),1);
+  var canNext=new Date(y,m+1,1)<=last;
+  var html='<div class="cal-nav"><button type="button" data-mv="-1"'+(canPrev?'':' disabled')+'>‹</button><b>'+y+'年'+(m+1)+'月</b><button type="button" data-mv="1"'+(canNext?'':' disabled')+'>›</button></div><div class="cal">';
+  W.forEach(function(w,i){html+='<div class="wd'+(i===0?' sun':i===6?' sat':'')+'">'+w+'</div>';});
+  for(var i=0;i<first;i++)html+='<div></div>';
+  var sel=state['d'+n];
+  for(var d=1;d<=dim;d++){
+    var dt=new Date(y,m,d),ok=dt>=today&&dt<=last&&CLOSED_WEEKDAYS.indexOf(dt.getDay())===-1;
+    var on=sel&&sel.getTime()===dt.getTime();
+    html+='<button type="button" class="cd'+(ok?' ok':' off')+(dt.getDay()===6?' sat':'')+(dt.getTime()===today.getTime()?' today':'')+(on?' on':'')+'"'+(ok?' data-d="'+d+'"':' disabled')+'>'+d+'</button>';
   }
+  html+='</div><div class="note" style="margin-top:6px">※日曜は休診のため選べません</div>';
   box.innerHTML=html;
-  box.querySelectorAll('.day').forEach(function(b){
+  box.querySelectorAll('[data-mv]').forEach(function(b){b.onclick=function(){calMonth[n]=new Date(y,m+Number(b.getAttribute('data-mv')),1);buildDays(n);};});
+  box.querySelectorAll('.cd[data-d]').forEach(function(b){
     b.onclick=function(){
-      var i=Number(b.getAttribute('data-i')),t2=new Date();
-      state['d'+n]=new Date(t2.getFullYear(),t2.getMonth(),t2.getDate()+i);
+      state['d'+n]=new Date(y,m,Number(b.getAttribute('data-d')));
       state['t'+n]='';
-      box.querySelectorAll('.day').forEach(function(x){x.classList.toggle('on',x===b);});
-      buildTimes(n);update();
+      buildDays(n);buildTimes(n);update();
     };
   });
 }
@@ -152,14 +169,15 @@ function buildTimes(n){
   var d=state['d'+n],box=document.getElementById('times'+n);
   if(!d){box.innerHTML='';return;}
   var now=new Date(),isToday=d.toDateString()===now.toDateString();
-  var pm=d.getDay()===6?TIMES_SAT_PM:TIMES_PM;
+  var sat=d.getDay()===6;
   var ok=function(t){if(!isToday)return true;var p=t.split(':');return Number(p[0])*60+Number(p[1])>now.getHours()*60+now.getMinutes()+30;};
   var sec=function(label,arr){
     arr=arr.filter(ok);
     if(!arr.length)return '';
     return '<div class="tlabel">'+label+'</div><div class="times">'+arr.map(function(t){return '<button type="button" class="tm" data-t="'+t+'">'+t+'</button>';}).join('')+'</div>';
   };
-  var html=sec('午前',TIMES_AM)+sec('午後',pm);
+  var html=sat?sec('午前',TIMES_SAT.filter(function(t){return Number(t.split(':')[0])<12;}))+sec('午後',TIMES_SAT.filter(function(t){return Number(t.split(':')[0])>=12;}))
+               :sec('午前',TIMES_AM)+sec('午後',TIMES_PM);
   box.innerHTML=html||'<div class="note" style="margin-top:8px">この日は受付時間が終わりました。別の日をお選びください。</div>';
   box.querySelectorAll('.tm').forEach(function(b){
     b.onclick=function(){

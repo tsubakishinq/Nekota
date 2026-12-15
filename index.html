@@ -367,6 +367,11 @@
   .rc-b{text-align:center;}
   .rc-table .pr-box{width:16px;height:16px;line-height:14px;border-width:1.5px;}
   .rc-table .rc-gap{border-right:3px solid #2c3e6b;}
+  .rc-tools{margin-top:14px;padding:12px;border:2px dashed var(--accent);border-radius:12px;background:var(--surface);font-size:14px;}
+  .rc-add{width:100%;padding:12px;border:none;border-radius:10px;background:var(--success);color:#fff;font-size:15px;font-weight:700;font-family:'Noto Sans JP',sans-serif;cursor:pointer;margin-bottom:12px;}
+  .rc-new input,.rc-new select{font-size:16px;padding:9px;border:1.5px solid var(--border);border-radius:8px;background:var(--bg);color:var(--ink);box-sizing:border-box;}
+  .rc-new button{padding:9px 16px;border:none;border-radius:8px;background:var(--accent);color:#fff;font-weight:700;font-size:15px;cursor:pointer;}
+  @media print{.rc-tools{display:none!important;}}
   .rc-page+.rc-page{break-before:page;page-break-before:always;}
   .pr-note{text-align:center;font-size:12px;font-weight:700;color:#c0392b;white-space:nowrap;}
   .pr-foot{font-size:11px;color:#555;margin-top:6px;}
@@ -3833,10 +3838,59 @@ function printReceCheck(){
     for(var i=0;i<half;i++)html+='<tr>'+cell(chunk[i])+cell(chunk[i+half])+'</tr>';
     html+='</tbody></table></div>';
   }
-  html+='<div class="pr-foot">※ 日＝通院日数　受＝レセプトを受け取ったら□にチェック（画面では□をタップでチェック・自動保存）</div></div>';
+  html+='<div class="pr-foot">※ 日＝通院日数　受＝レセプトを受け取ったら□にチェック（画面では□をタップでチェック・自動保存）</div>';
+  // ✓の人・新しい患者を、開いている月（受取月の翌月）の割振に追加
+  var tm=parseInt(billingModalYm.slice(5,7));
+  html+='<div class="rc-tools">'+
+    '<button type="button" class="rc-add" onclick="rcAddChecked()">✓ の人を '+tm+'月の割振に追加</button>'+
+    '<div class="rc-new"><div style="font-weight:700;margin-bottom:6px">＋ 新しい患者を'+tm+'月に追加</div>'+
+    '<div style="display:flex;gap:6px;flex-wrap:wrap">'+
+    '<input id="rcNewNum" type="tel" inputmode="numeric" placeholder="番号" style="width:80px">'+
+    '<input id="rcNewName" type="text" placeholder="氏名" style="flex:1;min-width:110px">'+
+    '<select id="rcNewIns"><option value="協会1">大•協</option><option>協会2</option><option>協会3</option><option>組合</option><option>国保</option><option>後期</option><option>自費</option><option>学生</option><option>その他</option></select>'+
+    '<button type="button" onclick="rcAddNew()">追加</button></div>'+
+    '<div id="rcNewHint" style="font-size:12px;color:var(--ink-light);margin-top:6px">番号がもう登録されている人は、その人を'+tm+'月に追加します。</div></div></div></div>';
   var el=document.getElementById('printArea');
   el.innerHTML=html;el.classList.add('open');el.scrollTop=0;
   prepareSchListFiles();
+}
+// 割振に追加：その月を通院対象月にし、まだ通院日が無ければ自動で割り振る
+function rcAddToMonth(p,y,m){
+  var key=schMonthKey(y,m),k=String(p.id),mo=m+1,added=false;
+  if(!attendFlags[k])attendFlags[k]=[];
+  if(attendFlags[k].indexOf(mo)===-1)attendFlags[k].push(mo);
+  if(!schedules[key])schedules[key]={};
+  if(!(schedules[key][p.id]||[]).length){schedules[key][p.id]=genOnePat(y,m,false,p);added=true;}
+  return added;
+}
+function rcTarget(){return {y:parseInt(billingModalYm.slice(0,4)),m:parseInt(billingModalYm.slice(5,7))-1};}
+function rcAddChecked(){
+  var r=getReceRows(),ym=receYm(r),t=rcTarget();
+  var list=r.rows.filter(function(x){return isRcv(ym,x.p.id);});
+  if(!list.length){pageDialog('「受」に✓が付いている人がいません。');return;}
+  var key=schMonthKey(t.y,t.m),already=list.filter(function(x){return ((schedules[key]||{})[x.p.id]||[]).length;}).length;
+  pageDialog('✓ の '+list.length+'名を '+(t.m+1)+'月の割振に追加します。\n\n・まだ'+(t.m+1)+'月の通院日がない人（'+(list.length-already)+'名）は、通院日を自動で割り振ります\n・もう'+(t.m+1)+'月の通院日がある人（'+already+'名）はそのままです\n\n追加しますか？','追加する',function(){
+    var n=0;list.forEach(function(x){if(rcAddToMonth(x.p,t.y,t.m))n++;});
+    saveAttendFlags();saveSchedules();clearFeeCache();renderBillingCal();
+    showToast('✓ '+(t.m+1)+'月の割振に'+list.length+'名追加（新しく割り振り '+n+'名）');
+  });
+}
+function rcAddNew(){
+  var num=String(document.getElementById('rcNewNum').value||'').trim(),name=String(document.getElementById('rcNewName').value||'').trim();
+  var ins=document.getElementById('rcNewIns').value,t=rcTarget(),hint=document.getElementById('rcNewHint');
+  if(!num){hint.innerHTML='<span style="color:var(--accent)">番号を入れてください</span>';return;}
+  var p=patients.find(function(x){return String(x.num)===num;}),isNew=false;
+  if(!p){
+    if(!name){hint.innerHTML='<span style="color:var(--accent)">新しい患者さんです。氏名を入れてください</span>';return;}
+    var maxId=patients.reduce(function(mx,x){return Math.max(mx,Number(x.id)||0);},100);
+    p={id:Math.max(Date.now(),maxId+1),num:num,name:name,insurance:ins,memo:'',freq:'',existing:false};
+    patients.push(p);savePat();isNew=true;
+    var di=deletedNums.map(String).indexOf(num);if(di!==-1){deletedNums.splice(di,1);saveDeletedNums();}
+  }
+  rcAddToMonth(p,t.y,t.m);
+  saveAttendFlags();saveSchedules();clearFeeCache();renderBillingCal();
+  document.getElementById('rcNewNum').value='';document.getElementById('rcNewName').value='';
+  hint.innerHTML='<span style="color:var(--success);font-weight:700">✓ '+(isNew?'新規登録して ':'')+'No.'+p.num+' '+p.name+' を'+(t.m+1)+'月の割振に追加しました</span>';
 }
 function makeReceCheckPages(){
   var r=getReceRows();

@@ -115,11 +115,11 @@
       <ol>
         <li><b>探す</b>：季節・検索トレンドから、今検索されている症状ネタを拾う（Claudeに相談）</li>
         <li><b>貯める</b>：いいネタを「ネタ帳」に追加して状態管理</li>
-        <li><b>書く</b>：ネタの「コピー」を押してClaudeに貼り、6点セットを書いてもらう</li>
-        <li><b>記録</b>：できた本文を「記事ストック」に保存。公開したら状態を公開済みに</li>
+        <li><b>書く</b>：ネタの「✍️記事を書く」を押す → 媒体を選んで「書く」→ その場でClaudeが本文を作成（この公開リンク限定）</li>
+        <li><b>記録</b>：「記事ストックに保存」。公開したら状態を公開済みに</li>
       </ol>
-      <h3>Claudeへの渡し方</h3>
-      <p class="mut">ネタのカードの「Claude用コピー」を押すと、こんな文が入ります。そのまま貼るだけ。</p>
+      <h3>ボタンが使えないとき（サイト版など）</h3>
+      <p class="mut">「✍️記事を書く」はこの公開リンク限定です。使えない環境では、カードの「📋コピー」を押すと下の文が入るので、チャットのClaudeに貼ってください。</p>
       <div class="k">【ネタ】睡眠リズムの乱れ<br>狙うKW：玉出 不眠／睡眠リズム 戻し方<br>タイトル案：…<br>このネタで6点セット（ブログ/GBP/Instagram＋イラスト3プロンプト）を書いて。</div>
       <h3>バックアップ・引き継ぎ</h3>
       <p class="mut">データはこの端末のブラウザに保存されます。機種変更や共有の前に必ず書き出しを。</p>
@@ -198,7 +198,8 @@ function renderTopics(){
     ${t.timing?`<div class="row"><b>投稿時期</b> ${esc(t.timing)}</div>`:''}
     ${t.memo?`<div class="row"><b>メモ</b> ${esc(t.memo)}</div>`:''}
     <div class="cardfoot">
-      <button class="btn sm" onclick="copyTopic('${t.id}')">📋 Claude用コピー</button>
+      <button class="btn sm" onclick="writeArticle('${t.id}')">✍️ 記事を書く</button>
+      <button class="btn sub sm" onclick="copyTopic('${t.id}')">📋 コピー</button>
       <button class="btn sub sm" onclick="editTopic('${t.id}')">編集</button>
       <button class="btn ghost sm" onclick="delTopic('${t.id}')">削除</button>
     </div></div>`).join('');
@@ -229,6 +230,67 @@ function saveTopic(id){
   const o={sym,kw:$('#i_kw').value.trim(),title:$('#i_title').value.trim(),timing:$('#i_timing').value.trim(),status:$('#i_status').value,memo:$('#i_memo').value.trim()};
   if(id){const t=topics.find(x=>x.id===id);Object.assign(t,o);}else{topics.unshift({id:uid(),...o});}
   save(K_T,topics);closeOv();renderTopics();toast('保存しました');
+}
+
+// ===== 記事を書く（Claudeを呼ぶ）=====
+let _sample=null,_tried=false;
+async function getSample(){
+  if(_tried)return _sample;_tried=true;
+  try{_sample=(window.claude&&claude.use)?await claude.use('sample'):null;}catch(e){_sample=null;}
+  return _sample;
+}
+const AXIS=`あなたは大阪市西成区玉出の「つばき鍼灸整骨院」のブログ担当です。院長は松尾、資格は睡眠脳波診断士・腸活アドバイザー。玉出駅1番出口から徒歩1分。
+守ること:
+- 入り口は症状＋地名（例：玉出 肩こり）。施術名を入り口にしない
+- なぜ良くなるかは体の「流れ」（神経の信号・脳脊髄液・血液・眠りのリズム）で説明する。当院はその流れを本来の状態に戻して整える
+- 施術は「体の流れを整える施術」。強く揉まない・ボキボキしない、そっと触れるやさしい刺激
+- 睡眠脳波診断士・腸活アドバイザーの視点を一言入れる
+- 使わない言葉：脳洗浄・脳デトックス・治る・必ず良くなる等の効果を保証する表現、他院を下げる表現、煽る表現。「2026年から睡眠外来が保険適用」は誤りなので書かない
+- 効果は保証しない。最後に軽い受診の注意書きを入れる
+- 対象エリア語：玉出・西成・岸里・天下茶屋・住之江・住吉・大阪`;
+function buildPrompt(t,media){
+  const neta=`【ネタ】${t.sym}\n狙うキーワード：${t.kw}\nタイトル案：${t.title}\n投稿時期：${t.timing}\n${t.memo?'メモ：'+t.memo:''}`;
+  let fmt='';
+  if(media==='ブログ'){fmt=`ホームページブログ用の本文を2000〜3000字で書いてください。
+構成：タイトル（32字前後・症状名＋玉出）→ 導入 → ■〇〇の原因 → ■こんな症状はありませんか？ → ■カギは体の「流れ」 → ■当院の考え方・施術 → ■睡眠脳波診断士からのアドバイス → ■自宅でできるセルフケア①〜④ → ■まとめ → 受診の注意書き → 院情報。`;}
+  else if(media==='GBP'){fmt=`Googleビジネスプロフィール投稿用を約1000字（上限1500字）で書いてください。
+構成：冒頭に絵文字1つ＋問いかけ → ✅チェックリスト → ■原因（流れの視点）→ ■セルフケア①〜④ → ■当院の特徴（🔹流れを整える施術 🔹睡眠指導）→ 来院の呼びかけ → 受診の注意書き → 📍院情報。玉出・西成区・つばき鍼灸整骨院を自然に入れる。`;}
+  else{fmt=`Instagramカルーセル投稿用を書いてください。
+スライド7〜8枚：1枚目＝感情に刺さるフック → 2枚目＝共感 → 3〜4枚目＝原因（流れ）→ 5〜6枚目＝セルフケア → 7枚目＝院の紹介 → 8枚目＝保存・フォローの呼びかけ。各スライドは「大きい文字（15字以内）＋補足（40字以内）」。
+最後にキャプション（300〜500字・一人称は「私」・関西弁のニュアンスを少し）＋ハッシュタグ10〜15個（#玉出 #西成区 #大阪整骨院 など地域タグ必須）。`;}
+  return `${AXIS}\n\n次のネタで記事を書きます。\n${neta}\n\n${fmt}\n\n本文だけを出力してください（前置きや説明は不要）。`;
+}
+function writeArticle(id){
+  const t=topics.find(x=>x.id===id);if(!t)return;
+  $('#sheet').innerHTML=`<h2>記事を書く</h2>
+    <p class="mut">${esc(t.sym)}${t.title?'／'+esc(t.title):''}</p>
+    <label>媒体</label><select id="w_media"><option>ブログ</option><option>GBP</option><option>Instagram</option></select>
+    <label>本文</label><textarea id="w_body" style="min-height:220px" placeholder="「書く」を押すとClaudeが書きます"></textarea>
+    <p class="mut" id="w_note"></p>
+    <div class="actions">
+      <button class="btn ghost" onclick="closeOv()">閉じる</button>
+      <button class="btn sub" id="w_go">✍️ 書く</button>
+      <button class="btn" id="w_save">記事ストックに保存</button>
+    </div>`;
+  showOv();
+  $('#w_go').onclick=()=>genArticle(t);
+  $('#w_save').onclick=()=>{
+    const body=$('#w_body').value.trim();if(!body){toast('先に本文を書いてください');return;}
+    articles.unshift({id:uid(),title:t.title||t.sym,media:$('#w_media').value,status:'下書き',date:'',topic:t.sym,body});
+    save(K_A,articles);renderArticles();closeOv();toast('記事ストックに保存しました');
+  };
+}
+async function genArticle(t){
+  const note=$('#w_note'),go=$('#w_go'),ta=$('#w_body');
+  note.textContent='Claudeを呼んでいます…';
+  const s=await getSample();
+  if(!s){note.innerHTML='このリンクでは自動生成が使えません。カードの「📋コピー」を押して、チャットのClaudeに貼ってください。';return;}
+  go.disabled=true;ta.value='';note.textContent='書いています…（30秒ほどかかることがあります）';
+  try{
+    const r=await s(buildPrompt(t,$('#w_media').value),{modelTier:'default',onText:({text})=>{ta.value=text;}});
+    ta.value=(r&&r.text)||ta.value;note.textContent='できました。手直ししたら「記事ストックに保存」。';
+  }catch(e){note.textContent='うまく書けませんでした。もう一度お試しください。'+(e&&e.code==='rate_limited'?'（少し時間をおいて）':'');}
+  go.disabled=false;
 }
 
 // ===== 記事ストック =====

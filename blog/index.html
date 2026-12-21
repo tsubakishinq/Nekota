@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>つばき ブログ記事メーカー</title>
+<meta name="claude:search" content="つばき鍼灸整骨院のブログ記事づくりを管理するアプリ。ブログ・GBP・Instagramの『ネタ帳』と『記事ストック』を、状態(未着手/執筆中/公開済み)を管理しながらためていく。各ネタはワンタップでコピーしてAIに記事化を頼める。接骨院・整骨院向けのブログネタ管理ツール。">
 <style>
   :root{
     --pink:#E8407A; --pink-d:#c62f63; --ink:#2b2b2b; --mut:#777;
@@ -172,6 +173,14 @@ $$('nav button').forEach(b=>b.onclick=()=>{
 });
 
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),1600);}
+function confirmSheet(msg,onYes){
+  $('#sheet').innerHTML=`<h2>確認</h2><p class="help">${esc(msg)}</p>
+    <div class="actions">
+      <button class="btn ghost" onclick="closeOv()">キャンセル</button>
+      <button class="btn" id="confYes">OK</button>
+    </div>`;
+  showOv();$('#confYes').onclick=()=>{closeOv();onYes();};
+}
 function copy(text){navigator.clipboard?.writeText(text).then(()=>toast('コピーしました'),()=>fallbackCopy(text))||fallbackCopy(text);}
 function fallbackCopy(text){const t=document.createElement('textarea');t.value=text;document.body.appendChild(t);t.select();try{document.execCommand('copy');toast('コピーしました')}catch(e){toast('コピーできませんでした')}t.remove();}
 
@@ -198,7 +207,7 @@ function copyTopic(id){const t=topics.find(x=>x.id===id);if(!t)return;
   const txt=`【ネタ】${t.sym}\n狙うKW：${t.kw}\nタイトル案：${t.title}\n投稿時期：${t.timing}\n${t.memo?'メモ：'+t.memo+'\n':''}このネタで6点セット（ホームページブログ/GBP/Instagram＋イラスト3プロンプト）を書いてください。`;
   copy(txt);
 }
-function delTopic(id){if(!confirm('このネタを削除しますか？'))return;topics=topics.filter(x=>x.id!==id);save(K_T,topics);renderTopics();}
+function delTopic(id){confirmSheet('このネタを削除しますか？',()=>{topics=topics.filter(x=>x.id!==id);save(K_T,topics);renderTopics();toast('削除しました');});}
 function editTopic(id){openTopic(topics.find(x=>x.id===id));}
 function openTopic(t){
   const e=t||{};const isNew=!t;
@@ -241,7 +250,7 @@ function renderArticles(){
     </div></div>`).join('');
 }
 function copyArticle(id){const a=articles.find(x=>x.id===id);if(a)copy(a.body||'');}
-function delArticle(id){if(!confirm('この記事を削除しますか？'))return;articles=articles.filter(x=>x.id!==id);save(K_A,articles);renderArticles();}
+function delArticle(id){confirmSheet('この記事を削除しますか？',()=>{articles=articles.filter(x=>x.id!==id);save(K_A,articles);renderArticles();toast('削除しました');});}
 function editArticle(id){openArticle(articles.find(x=>x.id===id));}
 function openArticle(a){
   const e=a||{};const isNew=!a;
@@ -278,19 +287,30 @@ $('#fMedia').onchange=renderArticles;
 // エクスポート / インポート
 $('#exportBtn').onclick=()=>{
   const data={topics,articles,exportedAt:new Date().toISOString(),app:'tsubaki-blog'};
-  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
-  a.download='tsubaki-blog-'+new Date().toISOString().slice(0,10)+'.json';a.click();
-  setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast('書き出しました');
+  const json=JSON.stringify(data,null,2);
+  const fname='tsubaki-blog-'+new Date().toISOString().slice(0,10)+'.json';
+  $('#sheet').innerHTML=`<h2>データを書き出す</h2>
+    <p class="mut">下の内容をコピーして、メモやメールに貼って保存できます。(端末によってはダウンロードも可)</p>
+    <textarea id="expbox" readonly style="min-height:160px;font-size:12px">${esc(json)}</textarea>
+    <div class="actions">
+      <button class="btn ghost" onclick="closeOv()">閉じる</button>
+      <button class="btn sub" id="expDl">ダウンロード</button>
+      <button class="btn" id="expCopy">コピー</button>
+    </div>`;
+  showOv();
+  $('#expCopy').onclick=()=>copy(json);
+  $('#expDl').onclick=()=>{try{const blob=new Blob([json],{type:'application/json'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fname;a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),1000);}catch(e){toast('この画面ではコピーをお使いください');}};
 };
 $('#importBtn').onclick=()=>$('#importFile').click();
 $('#importFile').onchange=e=>{
   const f=e.target.files[0];if(!f)return;const r=new FileReader();
-  r.onload=()=>{try{const d=JSON.parse(r.result);
-    if(!confirm('読み込むと今のデータに置き換わります。よろしいですか？'))return;
-    topics=Array.isArray(d.topics)?d.topics:topics;articles=Array.isArray(d.articles)?d.articles:articles;
-    save(K_T,topics);save(K_A,articles);renderTopics();renderArticles();toast('読み込みました');
-  }catch(err){toast('ファイルを読めませんでした')}};
+  r.onload=()=>{let d;try{d=JSON.parse(r.result);}catch(err){toast('ファイルを読めませんでした');return;}
+    confirmSheet('読み込むと今のデータに置き換わります。よろしいですか？',()=>{
+      topics=Array.isArray(d.topics)?d.topics:topics;articles=Array.isArray(d.articles)?d.articles:articles;
+      save(K_T,topics);save(K_A,articles);renderTopics();renderArticles();toast('読み込みました');
+    });};
   r.readAsText(f);e.target.value='';
 };
 

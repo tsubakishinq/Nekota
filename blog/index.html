@@ -307,6 +307,7 @@ function renderArticles(){
     <pre class="copybox">${esc((a.body||'').slice(0,300))}${(a.body||'').length>300?'…':''}</pre>
     <div class="cardfoot">
       <button class="btn sm" onclick="copyArticle('${a.id}')">📋 本文コピー</button>
+      <button class="btn sub sm" onclick="imgPrompt('${a.id}')">🎨 画像プロンプト</button>
       <button class="btn sub sm" onclick="editArticle('${a.id}')">編集</button>
       <button class="btn ghost sm" onclick="delArticle('${a.id}')">削除</button>
     </div></div>`).join('');
@@ -335,6 +336,46 @@ function saveArticle(id){
   if(!o.title&&!o.body){toast('タイトルか本文を入力');return;}
   if(id){const a=articles.find(x=>x.id===id);Object.assign(a,o);}else{articles.unshift({id:uid(),...o});}
   save(K_A,articles);closeOv();renderArticles();toast('保存しました');
+}
+
+// ===== 画像プロンプト（バナー用）=====
+function sizeSpec(media){
+  if(media==='ブログ')return '横長（1200×630、約1.9:1）。人物は右寄せ、左半分にタイトルを入れる余白を空ける。';
+  if(media==='GBP')return '横長（1200×900、4:3）。人物は中央付近、上部に文字の余白。Googleマップ上で端が切れやすいので大事な要素は中央に置く。';
+  return '縦長（1080×1350、4:5）。1枚目の表紙用。人物の表情を大きく、上3分の1に大きな文字を入れる余白を空ける。';
+}
+const IMG_STYLE='テーマに合った人物や動物（日本人・対象の年代に合わせる）と場面、「流れ」を感じさせるやわらかい曲線や光のモチーフ、やわらかい手描き風・パステル調、アクセントカラーはピンク（#E8407A）。文字は一切入れないでください。';
+function imgTemplate(a){
+  return `${a.topic||a.title}の接骨院ブログ用イラストを作ってください。\nサイズ・構図：${sizeSpec(a.media)}\n画風：${IMG_STYLE}`;
+}
+function imgInstruction(a){
+  return `あなたは接骨院のブログ用バナーの画像生成プロンプトを作る専門家です。\n次の記事に合う、画像生成AI（ChatGPT等）用のプロンプトを日本語で1つ作ってください。\n記事タイトル：${a.title}\nテーマ：${a.topic}\n媒体：${a.media}\n\n必ず満たすこと：\n- 記事テーマに合った人物（日本人・年代を想像して）や場面を具体的に描写する\n- サイズ・構図：${sizeSpec(a.media)}\n- 画風：${IMG_STYLE}\n\nプロンプト本文だけを出力してください（前置きや説明は不要）。`;
+}
+function imgPrompt(id){
+  const a=articles.find(x=>x.id===id);if(!a)return;
+  $('#sheet').innerHTML=`<h2>画像プロンプト</h2>
+    <p class="mut">${esc(a.title||a.topic)}（${esc(a.media)}）</p>
+    <textarea id="ip_body" style="min-height:180px" placeholder="「作る」を押すと、この記事に合う画像生成AI用プロンプトを作ります"></textarea>
+    <p class="mut" id="ip_note"></p>
+    <div class="actions">
+      <button class="btn ghost" onclick="closeOv()">閉じる</button>
+      <button class="btn sub" id="ip_go">🎨 作る</button>
+      <button class="btn" id="ip_copy">コピー</button>
+    </div>`;
+  showOv();
+  $('#ip_go').onclick=()=>genImgPrompt(a);
+  $('#ip_copy').onclick=()=>{const t=$('#ip_body').value.trim();if(!t){toast('先に「作る」を押してください');return;}copy(t);};
+}
+async function genImgPrompt(a){
+  const note=$('#ip_note'),go=$('#ip_go'),ta=$('#ip_body');
+  note.textContent='Claudeを呼んでいます…';
+  const s=await getSample();
+  if(!s){ta.value=imgTemplate(a);note.textContent='このリンク外では自動調整なし。下のひな形をコピーして画像生成AIに貼ってください。';return;}
+  go.disabled=true;ta.value='';note.textContent='作っています…';
+  try{const r=await s(imgInstruction(a),{modelTier:'default',onText:({text})=>{ta.value=text;}});
+    ta.value=(r&&r.text)||ta.value;note.textContent='できました。「コピー」して画像生成AIに貼ってください。';}
+  catch(e){ta.value=imgTemplate(a);note.textContent='自動作成に失敗したので、ひな形を入れました。';}
+  go.disabled=false;
 }
 
 // モーダル共通

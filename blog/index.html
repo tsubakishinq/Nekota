@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>つばき ブログ記事メーカー</title>
+<style>
+  :root{
+    --pink:#E8407A; --pink-d:#c62f63; --ink:#2b2b2b; --mut:#777;
+    --line:#ececec; --bg:#f6f6f6; --card:#fff; --ok:#2e9e5b; --warn:#d98a00;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;
+    color:var(--ink);background:var(--bg);line-height:1.6}
+  header{background:var(--pink);color:#fff;padding:14px 16px;display:flex;align-items:center;justify-content:space-between}
+  header h1{font-size:18px;margin:0;font-weight:700;letter-spacing:.02em}
+  header .date{font-size:12px;opacity:.9}
+  .wrap{max-width:680px;margin:0 auto;padding:0 12px 80px}
+  nav{display:flex;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5;max-width:680px;margin:0 auto}
+  nav button{flex:1;border:0;background:none;padding:13px 4px;font-size:14px;color:var(--mut);font-weight:600;border-bottom:2px solid transparent}
+  nav button.on{color:var(--pink);border-bottom-color:var(--pink)}
+  .tab{display:none;padding-top:14px}
+  .tab.on{display:block}
+  .bar{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+  .bar .grow{flex:1}
+  select,input,textarea{font-family:inherit;font-size:15px;color:var(--ink);background:#fff;
+    border:1px solid #ddd;border-radius:10px;padding:10px 12px;width:100%}
+  textarea{min-height:150px;resize:vertical}
+  label{display:block;font-size:12px;color:var(--mut);margin:10px 0 4px;font-weight:600}
+  .btn{display:inline-flex;align-items:center;gap:6px;border:0;border-radius:10px;padding:10px 14px;
+    font-size:14px;font-weight:700;cursor:pointer;background:var(--pink);color:#fff}
+  .btn:active{background:var(--pink-d)}
+  .btn.sub{background:#fff;color:var(--pink);border:1px solid var(--pink)}
+  .btn.ghost{background:#eee;color:#555}
+  .btn.sm{padding:7px 10px;font-size:13px;border-radius:8px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;
+    box-shadow:0 1px 2px rgba(0,0,0,.03)}
+  .card h3{margin:0 0 6px;font-size:16px}
+  .row{display:flex;gap:6px;flex-wrap:wrap;font-size:13px;color:#555;margin:3px 0}
+  .row b{color:#333;font-weight:600}
+  .tag{display:inline-block;font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px}
+  .t-未着手{background:#eee;color:#666}
+  .t-執筆中{background:#fff0d6;color:var(--warn)}
+  .t-公開済み{background:#e2f6ea;color:var(--ok)}
+  .t-下書き{background:#eee;color:#666}
+  .cardfoot{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+  .kw{color:var(--pink);font-weight:600}
+  .empty{text-align:center;color:var(--mut);padding:30px 10px;font-size:14px}
+  .count{font-size:12px;color:var(--mut)}
+  /* modal */
+  .ov{position:fixed;inset:0;background:rgba(0,0,0,.4);display:none;align-items:flex-end;justify-content:center;z-index:50}
+  .ov.on{display:flex}
+  .sheet{background:#fff;width:100%;max-width:680px;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px 28px}
+  .sheet h2{margin:4px 0 10px;font-size:17px}
+  .sheet .actions{display:flex;gap:10px;margin-top:16px}
+  .sheet .actions .btn{flex:1;justify-content:center}
+  .mut{color:var(--mut);font-size:13px}
+  .help{font-size:14px;color:#444}
+  .help h3{color:var(--pink);font-size:15px;margin:18px 0 4px}
+  .help ol{padding-left:20px;margin:6px 0}
+  .help .k{background:#fff;border:1px dashed var(--pink);border-radius:10px;padding:10px 12px;font-size:13px;color:#555;margin-top:6px}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#333;color:#fff;
+    padding:10px 16px;border-radius:999px;font-size:13px;opacity:0;transition:.2s;z-index:99;pointer-events:none}
+  .toast.on{opacity:1}
+  .mediapill{font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;background:#fde7ef;color:var(--pink)}
+  pre.copybox{white-space:pre-wrap;background:#faf6f8;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px;color:#555;max-height:120px;overflow:auto}
+</style>
+</head>
+<body>
+<header>
+  <h1>🌸 つばき ブログ記事メーカー</h1>
+  <span class="date" id="today"></span>
+</header>
+<nav>
+  <button class="on" data-tab="topics">ネタ帳</button>
+  <button data-tab="articles">記事ストック</button>
+  <button data-tab="help">使い方</button>
+</nav>
+
+<div class="wrap">
+  <!-- ===== ネタ帳 ===== -->
+  <section class="tab on" id="tab-topics">
+    <div class="bar">
+      <button class="btn" id="addTopic">＋ ネタを追加</button>
+      <span class="grow"></span>
+      <select id="fTopic" style="width:auto">
+        <option value="">すべての状態</option>
+        <option>未着手</option><option>執筆中</option><option>公開済み</option>
+      </select>
+    </div>
+    <div class="count" id="cntTopic"></div>
+    <div id="topicList"></div>
+  </section>
+
+  <!-- ===== 記事ストック ===== -->
+  <section class="tab" id="tab-articles">
+    <div class="bar">
+      <button class="btn" id="addArticle">＋ 記事を追加</button>
+      <span class="grow"></span>
+      <select id="fMedia" style="width:auto">
+        <option value="">すべての媒体</option>
+        <option>ブログ</option><option>GBP</option><option>Instagram</option>
+      </select>
+    </div>
+    <div class="count" id="cntArticle"></div>
+    <div id="articleList"></div>
+  </section>
+
+  <!-- ===== 使い方 ===== -->
+  <section class="tab" id="tab-help">
+    <div class="help card">
+      <p>窓口管理とは<b>完全に別の独立アプリ</b>です。データもこのアプリだけに保存され、窓口とは混ざりません。</p>
+      <h3>流れ</h3>
+      <ol>
+        <li><b>探す</b>：季節・検索トレンドから、今検索されている症状ネタを拾う（Claudeに相談）</li>
+        <li><b>貯める</b>：いいネタを「ネタ帳」に追加して状態管理</li>
+        <li><b>書く</b>：ネタの「コピー」を押してClaudeに貼り、6点セットを書いてもらう</li>
+        <li><b>記録</b>：できた本文を「記事ストック」に保存。公開したら状態を公開済みに</li>
+      </ol>
+      <h3>Claudeへの渡し方</h3>
+      <p class="mut">ネタのカードの「Claude用コピー」を押すと、こんな文が入ります。そのまま貼るだけ。</p>
+      <div class="k">【ネタ】睡眠リズムの乱れ<br>狙うKW：玉出 不眠／睡眠リズム 戻し方<br>タイトル案：…<br>このネタで6点セット（ブログ/GBP/Instagram＋イラスト3プロンプト）を書いて。</div>
+      <h3>バックアップ・引き継ぎ</h3>
+      <p class="mut">データはこの端末のブラウザに保存されます。機種変更や共有の前に必ず書き出しを。</p>
+      <div class="bar" style="margin-top:8px">
+        <button class="btn sub sm" id="exportBtn">データを書き出す（JSON）</button>
+        <button class="btn ghost sm" id="importBtn">読み込む</button>
+        <input type="file" id="importFile" accept="application/json" hidden>
+      </div>
+      <p class="mut" style="margin-top:14px">院：つばき鍼灸整骨院（大阪市西成区玉出中2-14-9／玉出駅1番出口 徒歩1分）</p>
+    </div>
+  </section>
+</div>
+
+<!-- ===== モーダル ===== -->
+<div class="ov" id="ov">
+  <div class="sheet" id="sheet"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const K_T='tsubaki_blog_topics', K_A='tsubaki_blog_articles', K_SEED='tsubaki_blog_seeded_v1';
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const esc=s=>(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const save=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+let topics=load(K_T,[]), articles=load(K_A,[]);
+
+// 初回シード（今週の候補5件）
+if(!localStorage.getItem(K_SEED)){
+  if(topics.length===0){
+    topics=[
+      {id:uid(),sym:'睡眠リズムの乱れ',kw:'玉出 不眠／睡眠リズム 戻し方',title:'玉出で不眠相談｜年末年始に崩れる睡眠リズムの整え方',timing:'今すぐ〜1/4',status:'未着手',memo:'院長＝睡眠脳波診断士。年明けが山'},
+      {id:uid(),sym:'寒暖差の肩こり・頭痛',kw:'玉出 肩こり 頭痛／寒暖差 自律神経',title:'玉出の肩こり・頭痛｜冬の寒暖差疲労で固まる体の整え方',timing:'年内〜1月',status:'未着手',memo:''},
+      {id:uid(),sym:'正月太り・腸の不調',kw:'正月太り／腸活 大阪／お腹の張り',title:'玉出で腸活｜年末年始の食べすぎで重いお腹を流れから整える',timing:'12/28〜1月中旬',status:'未着手',memo:'院長＝腸活アドバイザー'},
+      {id:uid(),sym:'冬の眼精疲労',kw:'玉出 眼精疲労／目の疲れ 頭痛',title:'玉出で目の疲れケア｜冬のスマホ疲れ目と肩こりの関係',timing:'1月',status:'未着手',memo:''},
+      {id:uid(),sym:'大掃除の腰痛',kw:'大掃除 腰痛／玉出 ぎっくり腰',title:'玉出で腰痛ケア｜大掃除で痛めた腰を悪化させない過ごし方',timing:'12/22〜30',status:'未着手',memo:''}
+    ];
+    save(K_T,topics);
+  }
+  localStorage.setItem(K_SEED,'1');
+}
+
+// 日付
+$('#today').textContent=new Date().toLocaleDateString('ja-JP',{year:'numeric',month:'2-digit',day:'2-digit'});
+
+// タブ
+$$('nav button').forEach(b=>b.onclick=()=>{
+  $$('nav button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+  $$('.tab').forEach(t=>t.classList.remove('on'));$('#tab-'+b.dataset.tab).classList.add('on');
+});
+
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');setTimeout(()=>t.classList.remove('on'),1600);}
+function copy(text){navigator.clipboard?.writeText(text).then(()=>toast('コピーしました'),()=>fallbackCopy(text))||fallbackCopy(text);}
+function fallbackCopy(text){const t=document.createElement('textarea');t.value=text;document.body.appendChild(t);t.select();try{document.execCommand('copy');toast('コピーしました')}catch(e){toast('コピーできませんでした')}t.remove();}
+
+// ===== ネタ帳 =====
+function renderTopics(){
+  const f=$('#fTopic').value;
+  const list=topics.filter(t=>!f||t.status===f);
+  $('#cntTopic').textContent=`全${topics.length}件`+(f?`／${f} ${list.length}件`:'');
+  const el=$('#topicList');
+  if(list.length===0){el.innerHTML='<div class="empty">ネタがありません。「＋ネタを追加」から登録、またはClaudeに「ネタ探して」。</div>';return;}
+  el.innerHTML=list.map(t=>`<div class="card">
+    <h3>${esc(t.sym)} <span class="tag t-${t.status}">${t.status}</span></h3>
+    ${t.kw?`<div class="row"><b>KW</b> <span class="kw">${esc(t.kw)}</span></div>`:''}
+    ${t.title?`<div class="row"><b>タイトル案</b> ${esc(t.title)}</div>`:''}
+    ${t.timing?`<div class="row"><b>投稿時期</b> ${esc(t.timing)}</div>`:''}
+    ${t.memo?`<div class="row"><b>メモ</b> ${esc(t.memo)}</div>`:''}
+    <div class="cardfoot">
+      <button class="btn sm" onclick="copyTopic('${t.id}')">📋 Claude用コピー</button>
+      <button class="btn sub sm" onclick="editTopic('${t.id}')">編集</button>
+      <button class="btn ghost sm" onclick="delTopic('${t.id}')">削除</button>
+    </div></div>`).join('');
+}
+function copyTopic(id){const t=topics.find(x=>x.id===id);if(!t)return;
+  const txt=`【ネタ】${t.sym}\n狙うKW：${t.kw}\nタイトル案：${t.title}\n投稿時期：${t.timing}\n${t.memo?'メモ：'+t.memo+'\n':''}このネタで6点セット（ホームページブログ/GBP/Instagram＋イラスト3プロンプト）を書いてください。`;
+  copy(txt);
+}
+function delTopic(id){if(!confirm('このネタを削除しますか？'))return;topics=topics.filter(x=>x.id!==id);save(K_T,topics);renderTopics();}
+function editTopic(id){openTopic(topics.find(x=>x.id===id));}
+function openTopic(t){
+  const e=t||{};const isNew=!t;
+  $('#sheet').innerHTML=`<h2>${isNew?'ネタを追加':'ネタを編集'}</h2>
+    <label>ネタ（症状）*</label><input id="i_sym" value="${esc(e.sym)}" placeholder="例：睡眠リズムの乱れ">
+    <label>狙うキーワード</label><input id="i_kw" value="${esc(e.kw)}" placeholder="玉出 不眠／睡眠リズム 戻し方">
+    <label>タイトル案</label><input id="i_title" value="${esc(e.title)}" placeholder="玉出で不眠相談｜…">
+    <label>投稿時期</label><input id="i_timing" value="${esc(e.timing)}" placeholder="今すぐ〜1/4">
+    <label>状態</label><select id="i_status">${['未着手','執筆中','公開済み'].map(s=>`<option ${e.status===s?'selected':''}>${s}</option>`).join('')}</select>
+    <label>メモ</label><textarea id="i_memo" style="min-height:70px">${esc(e.memo)}</textarea>
+    <div class="actions">
+      <button class="btn ghost" onclick="closeOv()">キャンセル</button>
+      <button class="btn" onclick="saveTopic('${e.id||''}')">保存</button>
+    </div>`;
+  showOv();
+}
+function saveTopic(id){
+  const sym=$('#i_sym').value.trim();if(!sym){toast('ネタ（症状）を入力');return;}
+  const o={sym,kw:$('#i_kw').value.trim(),title:$('#i_title').value.trim(),timing:$('#i_timing').value.trim(),status:$('#i_status').value,memo:$('#i_memo').value.trim()};
+  if(id){const t=topics.find(x=>x.id===id);Object.assign(t,o);}else{topics.unshift({id:uid(),...o});}
+  save(K_T,topics);closeOv();renderTopics();toast('保存しました');
+}
+
+// ===== 記事ストック =====
+function renderArticles(){
+  const f=$('#fMedia').value;
+  const list=articles.filter(a=>!f||a.media===f);
+  $('#cntArticle').textContent=`全${articles.length}件`+(f?`／${f} ${list.length}件`:'');
+  const el=$('#articleList');
+  if(list.length===0){el.innerHTML='<div class="empty">記事がありません。Claudeで書いた本文を「＋記事を追加」で保存。</div>';return;}
+  el.innerHTML=list.map(a=>`<div class="card">
+    <h3>${esc(a.title)||'(無題)'} <span class="mediapill">${a.media}</span> <span class="tag t-${a.status}">${a.status}</span></h3>
+    ${a.date?`<div class="row"><b>公開日</b> ${esc(a.date)}</div>`:''}
+    ${a.topic?`<div class="row"><b>ネタ</b> ${esc(a.topic)}</div>`:''}
+    <pre class="copybox">${esc((a.body||'').slice(0,300))}${(a.body||'').length>300?'…':''}</pre>
+    <div class="cardfoot">
+      <button class="btn sm" onclick="copyArticle('${a.id}')">📋 本文コピー</button>
+      <button class="btn sub sm" onclick="editArticle('${a.id}')">編集</button>
+      <button class="btn ghost sm" onclick="delArticle('${a.id}')">削除</button>
+    </div></div>`).join('');
+}
+function copyArticle(id){const a=articles.find(x=>x.id===id);if(a)copy(a.body||'');}
+function delArticle(id){if(!confirm('この記事を削除しますか？'))return;articles=articles.filter(x=>x.id!==id);save(K_A,articles);renderArticles();}
+function editArticle(id){openArticle(articles.find(x=>x.id===id));}
+function openArticle(a){
+  const e=a||{};const isNew=!a;
+  $('#sheet').innerHTML=`<h2>${isNew?'記事を追加':'記事を編集'}</h2>
+    <label>タイトル</label><input id="a_title" value="${esc(e.title)}" placeholder="記事タイトル">
+    <label>媒体</label><select id="a_media">${['ブログ','GBP','Instagram'].map(s=>`<option ${e.media===s?'selected':''}>${s}</option>`).join('')}</select>
+    <label>状態</label><select id="a_status">${['下書き','公開済み'].map(s=>`<option ${e.status===s?'selected':''}>${s}</option>`).join('')}</select>
+    <label>公開日</label><input id="a_date" type="date" value="${esc(e.date)}">
+    <label>ひもづくネタ</label><input id="a_topic" value="${esc(e.topic)}" placeholder="睡眠リズムの乱れ">
+    <label>本文</label><textarea id="a_body" placeholder="Claudeで書いた本文を貼り付け">${esc(e.body)}</textarea>
+    <div class="actions">
+      <button class="btn ghost" onclick="closeOv()">キャンセル</button>
+      <button class="btn" onclick="saveArticle('${e.id||''}')">保存</button>
+    </div>`;
+  showOv();
+}
+function saveArticle(id){
+  const o={title:$('#a_title').value.trim(),media:$('#a_media').value,status:$('#a_status').value,
+    date:$('#a_date').value,topic:$('#a_topic').value.trim(),body:$('#a_body').value};
+  if(!o.title&&!o.body){toast('タイトルか本文を入力');return;}
+  if(id){const a=articles.find(x=>x.id===id);Object.assign(a,o);}else{articles.unshift({id:uid(),...o});}
+  save(K_A,articles);closeOv();renderArticles();toast('保存しました');
+}
+
+// モーダル共通
+function showOv(){$('#ov').classList.add('on');}
+function closeOv(){$('#ov').classList.remove('on');}
+$('#ov').onclick=e=>{if(e.target.id==='ov')closeOv();};
+$('#addTopic').onclick=()=>openTopic(null);
+$('#addArticle').onclick=()=>openArticle(null);
+$('#fTopic').onchange=renderTopics;
+$('#fMedia').onchange=renderArticles;
+
+// エクスポート / インポート
+$('#exportBtn').onclick=()=>{
+  const data={topics,articles,exportedAt:new Date().toISOString(),app:'tsubaki-blog'};
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download='tsubaki-blog-'+new Date().toISOString().slice(0,10)+'.json';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast('書き出しました');
+};
+$('#importBtn').onclick=()=>$('#importFile').click();
+$('#importFile').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;const r=new FileReader();
+  r.onload=()=>{try{const d=JSON.parse(r.result);
+    if(!confirm('読み込むと今のデータに置き換わります。よろしいですか？'))return;
+    topics=Array.isArray(d.topics)?d.topics:topics;articles=Array.isArray(d.articles)?d.articles:articles;
+    save(K_T,topics);save(K_A,articles);renderTopics();renderArticles();toast('読み込みました');
+  }catch(err){toast('ファイルを読めませんでした')}};
+  r.readAsText(f);e.target.value='';
+};
+
+renderTopics();renderArticles();
+</script>
+</body>
+</html>

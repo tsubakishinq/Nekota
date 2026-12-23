@@ -65,6 +65,12 @@
   .toast.on{opacity:1}
   .mediapill{font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px;background:#fde7ef;color:var(--pink)}
   pre.copybox{white-space:pre-wrap;background:#faf6f8;border:1px solid var(--line);border-radius:10px;padding:10px;font-size:12px;color:#555;max-height:120px;overflow:auto}
+  .chatlog{max-height:230px;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:8px;background:#faf8fb;margin-bottom:8px}
+  .msg{margin:6px 0;display:flex}
+  .msg .b{max-width:86%;padding:8px 11px;border-radius:13px;font-size:13px;white-space:pre-wrap;line-height:1.5}
+  .msg.u{justify-content:flex-end}
+  .msg.u .b{background:var(--pink);color:#fff;border-bottom-right-radius:4px}
+  .msg.a .b{background:#fff;border:1px solid var(--line);color:#333;border-bottom-left-radius:4px}
 </style>
 </head>
 <body>
@@ -115,7 +121,7 @@
       <ol>
         <li><b>探す</b>：季節・検索トレンドから、今検索されている症状ネタを拾う（Claudeに相談）</li>
         <li><b>貯める</b>：いいネタを「ネタ帳」に追加して状態管理</li>
-        <li><b>練る</b>：ネタの「💡ネタを練る」→「深掘りする」で、誰に・何に困り・どんな言葉で探すかを整理（保存できる）</li>
+        <li><b>練る</b>：「💡ネタを練る」→「深掘りする」で下調べ → その下の<b>相談（チャット）</b>でClaudeと方向性を固める</li>
         <li><b>書く</b>：その深掘りから「✍️この深掘りで記事を書く」→ 媒体を選んで本文を生成（この公開リンク限定）</li>
         <li><b>記録</b>：「記事ストックに保存」。公開したら状態を公開済みに</li>
       </ol>
@@ -255,6 +261,7 @@ function buildDeepPrompt(t){
 function buildPrompt(t,media){
   const neta=`【ネタ】${t.sym}\n狙うキーワード：${t.kw}\nタイトル案：${t.title}\n投稿時期：${t.timing}\n${t.memo?'メモ：'+t.memo:''}`;
   const deep=t.deep?`\n\n【深掘りメモ（必ずこれを踏まえて書く）】\n${t.deep}`:'';
+  const disc=(t.chat&&t.chat.length)?`\n\n【相談メモ（院長とのやりとり。方向性として必ず反映）】\n`+t.chat.map(m=>(m.role==='user'?'院長：':'方針：')+m.content).join('\n'):'';
   let fmt='';
   if(media==='ブログ'){fmt=`ホームページブログ用の本文を2000〜3000字で書いてください。
 構成：タイトル（32字前後・症状名＋玉出）→ 導入 → ■〇〇の原因 → ■こんな症状はありませんか？ → ■カギは体の「流れ」 → ■当院の考え方・施術 → ■睡眠脳波診断士からのアドバイス → ■自宅でできるセルフケア①〜④ → ■まとめ → 受診の注意書き → 院情報。`;}
@@ -263,27 +270,57 @@ function buildPrompt(t,media){
   else{fmt=`Instagramカルーセル投稿用を書いてください。
 スライド7〜8枚：1枚目＝感情に刺さるフック → 2枚目＝共感 → 3〜4枚目＝原因（流れ）→ 5〜6枚目＝セルフケア → 7枚目＝院の紹介 → 8枚目＝保存・フォローの呼びかけ。各スライドは「大きい文字（15字以内）＋補足（40字以内）」。
 最後にキャプション（300〜500字・一人称は「私」・関西弁のニュアンスを少し）＋ハッシュタグ10〜15個（#玉出 #西成区 #大阪整骨院 など地域タグ必須）。`;}
-  return `${AXIS}\n\n次のネタで記事を書きます。\n${neta}${deep}\n\n${fmt}\n\n本文だけを出力してください（前置きや説明は不要）。`;
+  return `${AXIS}\n\n次のネタで記事を書きます。\n${neta}${deep}${disc}\n\n${fmt}\n\n本文だけを出力してください（前置きや説明は不要）。`;
 }
 function deepDive(id){
   const t=topics.find(x=>x.id===id);if(!t)return;
-  $('#sheet').innerHTML=`<h2>ネタを練る（深掘り）</h2>
+  $('#sheet').innerHTML=`<h2>ネタを練る</h2>
     <p class="mut">${esc(t.sym)}${t.title?'／'+esc(t.title):''}</p>
     <label>深掘りメモ</label>
-    <textarea id="dd_body" style="min-height:260px" placeholder="「深掘りする」を押すと、誰が・何に困り・どんな言葉で探すか等を整理します">${esc(t.deep||'')}</textarea>
-    <p class="mut" id="dd_note"></p>
+    <textarea id="dd_body" style="min-height:150px" placeholder="「深掘りする」を押すと、誰が・何に困り・どんな言葉で探すか等を整理します">${esc(t.deep||'')}</textarea>
     <div class="actions">
-      <button class="btn ghost" onclick="closeOv()">閉じる</button>
       <button class="btn sub" id="dd_go">💡 深掘りする</button>
-      <button class="btn" id="dd_save">保存</button>
+      <button class="btn" id="dd_save">メモを保存</button>
     </div>
-    <div class="actions" style="margin-top:8px">
-      <button class="btn" id="dd_write" style="flex:1;background:#6a4c9c">✍️ この深掘りで記事を書く →</button>
+    <p class="mut" id="dd_note"></p>
+    <label>相談（ここで方向性を練る）</label>
+    <div id="dd_chat" class="chatlog"></div>
+    <div style="display:flex;gap:6px">
+      <input id="dd_in" style="flex:1;min-width:0" placeholder="気になる点・方向性を書いて送信">
+      <button class="btn" id="dd_send" style="flex:0 0 auto">送信</button>
+    </div>
+    <div class="actions" style="margin-top:12px">
+      <button class="btn ghost" onclick="closeOv()">閉じる</button>
+      <button class="btn" id="dd_write" style="flex:1;background:#6a4c9c">✍️ この内容で記事を書く →</button>
     </div>`;
-  showOv();
+  showOv();renderChat(t);
   $('#dd_go').onclick=()=>genDeep(t);
-  $('#dd_save').onclick=()=>{t.deep=$('#dd_body').value.trim();save(K_T,topics);renderTopics();toast('深掘りを保存しました');};
+  $('#dd_save').onclick=()=>{t.deep=$('#dd_body').value.trim();save(K_T,topics);renderTopics();toast('保存しました');};
+  $('#dd_send').onclick=()=>sendDiscuss(t);
+  $('#dd_in').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();sendDiscuss(t);}});
   $('#dd_write').onclick=()=>{t.deep=$('#dd_body').value.trim();save(K_T,topics);renderTopics();writeArticle(t.id);};
+}
+function renderChat(t,extra){
+  const log=$('#dd_chat');if(!log)return;
+  const msgs=(t.chat||[]).slice();if(extra)msgs.push(extra);
+  if(msgs.length===0){log.innerHTML='<div class="mut" style="padding:4px">深掘りのあと、ここで方向性を相談できます。例：「もっと年末の切羽詰まった感じで」「セルフケアは寝る前中心に」「読む人を40代女性に寄せたい」</div>';return;}
+  log.innerHTML=msgs.map(m=>`<div class="msg ${m.role==='user'?'u':'a'}"><div class="b">${esc(m.content)}</div></div>`).join('');
+  log.scrollTop=log.scrollHeight;
+}
+function buildDiscussPrimer(t){
+  return `${AXIS}\n\nあなたは院長のブログ相談相手です。次のネタについて、記事を書く前の方向性を一緒に詰めます。短く具体的に答え、必要なら逆に質問してください。長文は避ける（基本3〜5行）。\n【ネタ】${t.sym}\n狙うキーワード：${t.kw}\nタイトル案：${t.title}\n${t.deep?'【深掘りメモ】\n'+t.deep:''}`;
+}
+async function sendDiscuss(t){
+  const inp=$('#dd_in'),msg=(inp.value||'').trim();if(!msg)return;
+  const s=await getSample();
+  if(!s){toast('このリンク外では相談が使えません');return;}
+  inp.value='';t.chat=t.chat||[];t.chat.push({role:'user',content:msg});renderChat(t,{role:'assistant',content:'…'});
+  const input=[{role:'user',content:buildDiscussPrimer(t)},{role:'assistant',content:'はい、一緒に詰めましょう。'},...t.chat];
+  let acc='';
+  try{const r=await s(input,{modelTier:'default',onText:({text})=>{acc=text;renderChat(t,{role:'assistant',content:acc||'…'});}});
+    t.chat.push({role:'assistant',content:(r&&r.text)||acc||'（返信なし）'});}
+  catch(e){t.chat.push({role:'assistant',content:'（うまく返せませんでした。もう一度どうぞ）'});}
+  save(K_T,topics);renderChat(t);
 }
 async function genDeep(t){
   const note=$('#dd_note'),go=$('#dd_go'),ta=$('#dd_body');

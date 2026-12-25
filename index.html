@@ -3787,6 +3787,9 @@ function getReceRows(){
   var ym=billingModalYm,t=new Date(parseInt(ym.slice(0,4)),parseInt(ym.slice(5,7))-2,1);
   var y=t.getFullYear(),m=t.getMonth(),f=calcMonthFees(y,m),cnt={};
   Object.keys(f.days).forEach(function(d){f.days[d].forEach(function(x){var id=String(x.p.id);if(!cnt[id])cnt[id]={p:x.p,n:0};cnt[id].n++;});});
+  // チェック表の下で追加した人（通院0日でも表に出す）
+  var ex=receExtra[y+'-'+String(m+1).padStart(2,'0')]||[];
+  ex.forEach(function(id){id=String(id);if(cnt[id])return;var p=patients.find(function(x){return String(x.id)===id;});if(p)cnt[id]={p:p,n:0,extra:true};});
   var rows=Object.keys(cnt).map(function(k){return cnt[k];});
   rows.sort(function(a,b){
     var ia=RECE_INS_ORDER.indexOf(a.p.insurance||''),ib=RECE_INS_ORDER.indexOf(b.p.insurance||'');
@@ -3799,6 +3802,18 @@ function getReceRows(){
 // A4を左右2列に分けて、1枚に最大84名（42行×2列）入れる
 var RECE_PER_COL=42;
 const RECE_RCV_KEY='sekkotsu_rece_received';
+const RECE_EXTRA_KEY='sekkotsu_rece_extra';
+let receExtra=JSON.parse(localStorage.getItem(RECE_EXTRA_KEY)||'{}'); // {'YYYY-MM':[patientId]} チェック表で追加した人
+function saveReceExtra(){localStorage.setItem(RECE_EXTRA_KEY,JSON.stringify(receExtra));}
+function rcRemoveExtra(ym,pid){
+  var p=patients.find(function(x){return String(x.id)===String(pid);});
+  pageDialog((p?p.name:'')+' をこのチェック表から外しますか？\n（割振はそのままです）','表から外す',function(){
+    receExtra[ym]=(receExtra[ym]||[]).filter(function(x){return String(x)!==String(pid);});saveReceExtra();
+    if(receRcv[ym]){delete receRcv[ym][String(pid)];localStorage.setItem(RECE_RCV_KEY,JSON.stringify(receRcv));}
+    rcRerender();
+  });
+}
+function rcRerender(){var el=document.getElementById('printArea'),st=el.scrollTop;printReceCheck();el.scrollTop=st;}
 let receRcv=JSON.parse(localStorage.getItem(RECE_RCV_KEY)||'{}'); // {'YYYY-MM': {patientId:1}} レセプト受取チェック
 function receYm(r){return r.y+'-'+String(r.m+1).padStart(2,'0');}
 function isRcv(ym,pid){return !!(receRcv[ym]&&receRcv[ym][String(pid)]);}
@@ -3847,7 +3862,7 @@ function printReceCheck(){
   var cell=function(x,i){
     if(!x)return '<td></td><td></td><td></td><td></td><td class="rc-gap"></td>';
     return '<td class="rc-n">'+esc(x.p.num)+'</td><td class="rc-k'+(x.p.insurance==='協会1'?' dk':'')+'">'+esc(insLabel(x.p.insurance))+'</td>'+
-      '<td class="rc-nm">'+esc(x.p.name)+'</td><td class="rc-d">'+x.n+'</td><td class="rc-b rc-gap" style="cursor:pointer" onclick="toggleRcv(\''+ym+'\',\''+x.p.id+'\',this)"><span class="pr-box'+(isRcv(ym,x.p.id)?' on':'')+'">'+(isRcv(ym,x.p.id)?'✓':'')+'</span></td>';
+      '<td class="rc-nm">'+esc(x.p.name)+'</td>'+(x.extra?'<td class="rc-d" style="color:var(--accent);font-weight:700;cursor:pointer" title="タップで表から外す" onclick="rcRemoveExtra(\''+ym+'\',\''+x.p.id+'\')">追</td>':'<td class="rc-d">'+x.n+'</td>')+'<td class="rc-b rc-gap" style="cursor:pointer" onclick="toggleRcv(\''+ym+'\',\''+x.p.id+'\',this)"><span class="pr-box'+(isRcv(ym,x.p.id)?' on':'')+'">'+(isRcv(ym,x.p.id)?'✓':'')+'</span></td>';
   };
   var html='<div class="pr-bar">'+
     '<button class="pr-print" onclick="window.print()">🖨 印刷</button>'+
@@ -3864,7 +3879,7 @@ function printReceCheck(){
     for(var i=0;i<half;i++)html+='<tr>'+cell(chunk[i])+cell(chunk[i+half])+'</tr>';
     html+='</tbody></table></div>';
   }
-  html+='<div class="pr-foot">※ 日＝通院日数　受＝レセプトを受け取ったら□にチェック（画面では□をタップでチェック・自動保存）</div>';
+  html+='<div class="pr-foot">※ 日＝通院日数（追＝下で追加した人・タップで表から外す）　受＝レセプトを受け取ったら□にチェック（画面では□をタップでチェック・自動保存）</div>';
   // ✓の人・新しい患者を、開いている月（受取月の翌月）の割振に追加
   var tm=parseInt(billingModalYm.slice(5,7));
   html+='<div class="rc-tools">'+
@@ -3915,8 +3930,13 @@ function rcAddNew(){
   }
   rcAddToMonth(p,t.y,t.m);
   saveAttendFlags();saveSchedules();clearFeeCache();renderBillingCal();
-  document.getElementById('rcNewNum').value='';document.getElementById('rcNewName').value='';
-  hint.innerHTML='<span style="color:var(--success);font-weight:700">✓ '+(isNew?'新規登録して ':'')+'No.'+p.num+' '+p.name+' を'+(t.m+1)+'月の割振に追加しました</span>';
+  // 上の表にも出す（✓付き）
+  var r=getReceRows(),ym=receYm(r);
+  if(!r.rows.some(function(x){return String(x.p.id)===String(p.id);})){if(!receExtra[ym])receExtra[ym]=[];receExtra[ym].push(p.id);saveReceExtra();}
+  if(!receRcv[ym])receRcv[ym]={};receRcv[ym][String(p.id)]=1;localStorage.setItem(RECE_RCV_KEY,JSON.stringify(receRcv));
+  var msg='✓ '+(isNew?'新規登録して ':'')+'No.'+p.num+' '+p.name+' を表と'+(t.m+1)+'月の割振に追加しました';
+  rcRerender();hint=document.getElementById('rcNewHint');
+  hint.innerHTML='<span style="color:var(--success);font-weight:700">'+msg+'</span>';
 }
 function makeReceCheckPages(){
   var r=getReceRows();
@@ -3954,7 +3974,7 @@ function makeReceCheckPages(){
           var dk=it.p.insurance==='協会1';
           c.fillStyle=dk?'#1f5fa8':'#333';c.font=(dk?'bold ':'')+'19px '+font;c.fillText(insLabel(it.p.insurance),cx+cols[1].w/2,cy,cols[1].w-6);cx+=cols[1].w;
           c.textAlign='left';c.fillStyle='#000';c.font='bold 24px '+font;c.fillText(String(it.p.name||''),cx+8,cy,cols[2].w-12);cx+=cols[2].w;
-          c.textAlign='center';c.font='22px '+font;c.fillText(String(it.n),cx+cols[3].w/2,cy);cx+=cols[3].w;
+          c.textAlign='center';c.font='22px '+font;c.fillText(it.extra?'追':String(it.n),cx+cols[3].w/2,cy);cx+=cols[3].w;
           if(isRcv(receYm(r),it.p.id)){c.fillStyle='#27ae60';c.fillRect(cx+cols[4].w/2-12,cy-12,24,24);c.fillStyle='#fff';c.textAlign='center';c.font='bold 20px '+font;c.fillText('✓',cx+cols[4].w/2,cy+1);}
           else{c.lineWidth=2.5;c.strokeStyle='#333';c.strokeRect(cx+cols[4].w/2-12,cy-12,24,24);}
         }
@@ -3962,7 +3982,7 @@ function makeReceCheckPages(){
       }
     });
     c.textAlign='left';c.fillStyle='#555';c.font='20px '+font;
-    c.fillText('※ 日＝通院日数　受＝レセプトを受け取ったら□にチェック',M,M+HEAD+TH+half*RH+28);
+    c.fillText('※ 日＝通院日数（追＝追加した人）　受＝レセプトを受け取ったら□にチェック',M,M+HEAD+TH+half*RH+28);
     out.push(cv);
   }
   return out;

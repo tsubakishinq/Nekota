@@ -3858,7 +3858,7 @@ function printReceCheck(){
   printBaseName='レセプトチェック表_'+r.y+'-'+String(r.m+1).padStart(2,'0');
   var esc=function(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});};
   var per=RECE_PER_COL*2,pages=Math.ceil(r.rows.length/per),ym=receYm(r);
-  var rcvN=r.rows.filter(function(x){return isRcv(ym,x.p.id);}).length;
+  var rcvN=r.rows.filter(function(x){return isRcv(ym,x.p.id);}).length,tm=parseInt(billingModalYm.slice(5,7));
   var cell=function(x,i){
     if(!x)return '<td></td><td></td><td></td><td></td><td class="rc-gap"></td>';
     return '<td class="rc-n">'+esc(x.p.num)+'</td><td class="rc-k'+(x.p.insurance==='協会1'?' dk':'')+'">'+esc(insLabel(x.p.insurance))+'</td>'+
@@ -3868,7 +3868,15 @@ function printReceCheck(){
     '<button class="pr-print" onclick="window.print()">🖨 印刷</button>'+
     '<button class="pr-share" onclick="shareSchListImages()">📤 画像で保存・共有</button>'+
     '<button class="pr-close" onclick="closeSchList()">閉じる</button></div><div class="pr-body">'+
-    '<div id="rcBanner" class="rc-tools" style="margin:0 0 12px">'+rcBannerHtml()+'</div>';
+    '<div id="rcBanner" class="rc-tools" style="margin:0 0 10px">'+rcBannerHtml()+'</div>'+
+    // 新しい患者の追加欄（下だとマイクボタンと重なるので上に置く）
+    '<div class="rc-tools rc-new" style="margin:0 0 12px"><div style="font-weight:700;margin-bottom:6px">＋ 新しい患者を'+tm+'月に追加</div>'+
+    '<div style="display:flex;gap:6px;flex-wrap:wrap">'+
+    '<input id="rcNewNum" type="tel" inputmode="numeric" placeholder="番号" style="width:80px">'+
+    '<input id="rcNewName" type="text" placeholder="氏名" style="flex:1;min-width:110px">'+
+    '<select id="rcNewIns"><option value="協会1">大•協</option><option>協会2</option><option>協会3</option><option>組合</option><option>国保</option><option>後期</option><option>自費</option><option>学生</option><option>その他</option></select>'+
+    '<button type="button" onclick="rcAddNew()">追加</button></div>'+
+    '<div id="rcNewHint" style="font-size:12px;color:var(--ink-light);margin-top:6px">番号がもう登録されている人は、その人を'+tm+'月に追加します。</div></div>';
   for(var pg=0;pg<pages;pg++){
     var chunk=r.rows.slice(pg*per,(pg+1)*per),half=Math.ceil(chunk.length/2);
     html+='<div class="rc-page"><div class="pr-head"><div class="pr-title">レセプト チェック表　'+r.y+'年'+(r.m+1)+'月分<small>全'+r.rows.length+'名　<b class="rc-count" style="color:var(--success)">受取 '+rcvN+'/'+r.rows.length+'</b></small></div>'+
@@ -3879,18 +3887,8 @@ function printReceCheck(){
     for(var i=0;i<half;i++)html+='<tr>'+cell(chunk[i])+cell(chunk[i+half])+'</tr>';
     html+='</tbody></table></div>';
   }
-  html+='<div class="pr-foot">※ 日＝通院日数（追＝下で追加した人・タップで表から外す）　受＝レセプトを受け取ったら□にチェック（画面では□をタップでチェック・自動保存）</div>';
-  // ✓の人・新しい患者を、開いている月（受取月の翌月）の割振に追加
-  var tm=parseInt(billingModalYm.slice(5,7));
-  html+='<div class="rc-tools">'+
-    '<button type="button" class="rc-add" onclick="rcAddChecked()">✓ の人を '+tm+'月の割振に追加</button>'+
-    '<div class="rc-new"><div style="font-weight:700;margin-bottom:6px">＋ 新しい患者を'+tm+'月に追加</div>'+
-    '<div style="display:flex;gap:6px;flex-wrap:wrap">'+
-    '<input id="rcNewNum" type="tel" inputmode="numeric" placeholder="番号" style="width:80px">'+
-    '<input id="rcNewName" type="text" placeholder="氏名" style="flex:1;min-width:110px">'+
-    '<select id="rcNewIns"><option value="協会1">大•協</option><option>協会2</option><option>協会3</option><option>組合</option><option>国保</option><option>後期</option><option>自費</option><option>学生</option><option>その他</option></select>'+
-    '<button type="button" onclick="rcAddNew()">追加</button></div>'+
-    '<div id="rcNewHint" style="font-size:12px;color:var(--ink-light);margin-top:6px">番号がもう登録されている人は、その人を'+tm+'月に追加します。</div></div></div></div>';
+  html+='<div class="pr-foot">※ 日＝通院日数（追＝上の欄で追加した人・タップで表から外す）　受＝レセプトを受け取ったら□にチェック（画面では□をタップでチェック・自動保存）</div>';
+  html+='</div>';
   var el=document.getElementById('printArea');
   el.innerHTML=html;el.classList.add('open');el.scrollTop=0;
   prepareSchListFiles();

@@ -3809,8 +3809,33 @@ function toggleRcv(ym,pid,el){
   var on=isRcv(ym,pid),b=el.querySelector('.pr-box');b.classList.toggle('on',on);b.textContent=on?'✓':'';
   var n=Object.keys(receRcv[ym]||{}).length,tot=document.querySelectorAll('#printArea .rc-b').length;
   document.querySelectorAll('#printArea .rc-count').forEach(function(e){e.textContent='受取 '+n+'/'+tot;});
+  // ✓ を付けたら、そのまま開いている月の割振にも追加（外したら割振から外すか確認）
+  var p=patients.find(function(x){return String(x.id)===String(pid);}),t=rcTarget(),key=schMonthKey(t.y,t.m);
+  if(p&&on){
+    var had=((schedules[key]||{})[p.id]||[]).length;
+    rcAddToMonth(p,t.y,t.m);saveAttendFlags();saveSchedules();clearFeeCache();renderBillingCal();
+    if(!had)showToast('✓ '+p.name+' を'+(t.m+1)+'月の割振に追加');
+  }else if(p&&((schedules[key]||{})[p.id]||[]).length){
+    pageDialog(p.name+' の✓を外しました。\n\n'+(t.m+1)+'月の割振からも外しますか？','割振から外す',function(){
+      if(schedules[key])delete schedules[key][p.id];
+      var fl=attendFlags[String(p.id)];if(fl){var i=fl.indexOf(t.m+1);if(i!==-1)fl.splice(i,1);}
+      saveAttendFlags();saveSchedules();clearFeeCache();renderBillingCal();rcUpdateBanner();
+      showToast(p.name+' を'+(t.m+1)+'月の割振から外しました');
+    });
+  }
+  rcUpdateBanner();
   prepareSchListFiles();
 }
+function rcBannerHtml(){
+  var r=getReceRows(),ym=receYm(r),t=rcTarget(),key=schMonthKey(t.y,t.m);
+  var chk=r.rows.filter(function(x){return isRcv(ym,x.p.id);});
+  var notYet=chk.filter(function(x){return !((schedules[key]||{})[x.p.id]||[]).length;}).length;
+  var h='<div style="font-weight:700;margin-bottom:6px">□をタップして✓ → そのまま'+(t.m+1)+'月の割振に入ります</div>'+
+    '<div>✓済み '+chk.length+'名　うち'+(t.m+1)+'月の割振に<b style="color:'+(notYet?'var(--accent)':'var(--success)')+'">未追加 '+notYet+'名</b></div>';
+  if(notYet)h+='<button type="button" class="rc-add" style="margin:8px 0 0" onclick="rcAddChecked()">✓の人を まとめて'+(t.m+1)+'月の割振に追加（'+notYet+'名）</button>';
+  return h;
+}
+function rcUpdateBanner(){var b=document.getElementById('rcBanner');if(b)b.innerHTML=rcBannerHtml();}
 function printReceCheck(){
   var r=getReceRows();
   if(!r.rows.length){showToast((r.m+1)+'月に通院した人がいません');return;}
@@ -3827,7 +3852,8 @@ function printReceCheck(){
   var html='<div class="pr-bar">'+
     '<button class="pr-print" onclick="window.print()">🖨 印刷</button>'+
     '<button class="pr-share" onclick="shareSchListImages()">📤 画像で保存・共有</button>'+
-    '<button class="pr-close" onclick="closeSchList()">閉じる</button></div><div class="pr-body">';
+    '<button class="pr-close" onclick="closeSchList()">閉じる</button></div><div class="pr-body">'+
+    '<div id="rcBanner" class="rc-tools" style="margin:0 0 12px">'+rcBannerHtml()+'</div>';
   for(var pg=0;pg<pages;pg++){
     var chunk=r.rows.slice(pg*per,(pg+1)*per),half=Math.ceil(chunk.length/2);
     html+='<div class="rc-page"><div class="pr-head"><div class="pr-title">レセプト チェック表　'+r.y+'年'+(r.m+1)+'月分<small>全'+r.rows.length+'名　<b class="rc-count" style="color:var(--success)">受取 '+rcvN+'/'+r.rows.length+'</b></small></div>'+
@@ -3871,7 +3897,7 @@ function rcAddChecked(){
   var key=schMonthKey(t.y,t.m),already=list.filter(function(x){return ((schedules[key]||{})[x.p.id]||[]).length;}).length;
   pageDialog('✓ の '+list.length+'名を '+(t.m+1)+'月の割振に追加します。\n\n・まだ'+(t.m+1)+'月の通院日がない人（'+(list.length-already)+'名）は、通院日を自動で割り振ります\n・もう'+(t.m+1)+'月の通院日がある人（'+already+'名）はそのままです\n\n追加しますか？','追加する',function(){
     var n=0;list.forEach(function(x){if(rcAddToMonth(x.p,t.y,t.m))n++;});
-    saveAttendFlags();saveSchedules();clearFeeCache();renderBillingCal();
+    saveAttendFlags();saveSchedules();clearFeeCache();renderBillingCal();rcUpdateBanner();
     showToast('✓ '+(t.m+1)+'月の割振に'+list.length+'名追加（新しく割り振り '+n+'名）');
   });
 }

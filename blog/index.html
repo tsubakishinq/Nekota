@@ -88,7 +88,8 @@
   <!-- ===== ネタ帳 ===== -->
   <section class="tab on" id="tab-topics">
     <div class="bar">
-      <button class="btn" id="addTopic">＋ ネタを追加</button>
+      <button class="btn" id="searchTopic">🔎 ネタを検索</button>
+      <button class="btn sub" id="addTopic">＋ 手で追加</button>
       <span class="grow"></span>
       <select id="fTopic" style="width:auto">
         <option value="">すべての状態</option>
@@ -119,7 +120,7 @@
       <p>窓口管理とは<b>完全に別の独立アプリ</b>です。データもこのアプリだけに保存され、窓口とは混ざりません。</p>
       <h3>流れ</h3>
       <ol>
-        <li><b>探す</b>：季節・検索トレンドから、今検索されている症状ネタを拾う（Claudeに相談）</li>
+        <li><b>探す</b>：ネタ帳の「🔎ネタを検索」→ 今検索されてそうな症状ネタを順位つきで提案 → 気になるものを「＋ネタ帳に追加」</li>
         <li><b>貯める</b>：いいネタを「ネタ帳」に追加して状態管理</li>
         <li><b>練る</b>：「💡ネタを練る」→「深掘りする」で下調べ → その下の<b>相談（チャット）</b>でClaudeと方向性を固める</li>
         <li><b>書く</b>：「✍️この内容で記事を書く」→ ブログ／GBP／Instagramを<b>複数えらんでまとめて生成</b>。全部「記事ストック」に下書き保存（この公開リンク限定）</li>
@@ -255,6 +256,65 @@ const AXIS=`あなたは大阪市西成区玉出の「つばき鍼灸整骨院�
 - 使わない言葉：脳洗浄・脳デトックス・治る・必ず良くなる等の効果を保証する表現、他院を下げる表現、煽る表現。「2026年から睡眠外来が保険適用」は誤りなので書かない
 - 効果は保証しない。最後に軽い受診の注意書きを入れる
 - 対象エリア語：玉出・西成・岸里・天下茶屋・住之江・住吉・大阪`;
+let found=[];
+function todayStr(){const d=new Date();return `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日`;}
+function buildSearchPrompt(hint){
+  return `${AXIS}\n\n今日は${todayStr()}。この時期に玉出・西成周辺で検索needs（検索需要）が高まりそうな整骨院ブログのネタを、需要が高い順に5つ提案してください。${hint?`テーマの希望：「${hint}」。`:'季節・地域の困りごとから。'}\n守る：入り口は症状＋地名、施術名を入り口にしない、使わない言葉のルールを守る。\n出力は次のJSON配列「だけ」（前置き・説明・コードフェンスなし）：\n[{"sym":"症状/テーマ","kw":"狙うキーワード（症状＋地名を含む・／区切りで2〜3語）","title":"タイトル案（症状名＋玉出）","timing":"投稿時期の目安","why":"今これが狙い目な理由（30字以内）"}]`;
+}
+function parseJSONArr(txt){
+  let s=(txt||'').trim().replace(/^```[a-z]*\s*/i,'').replace(/```\s*$/,'').trim();
+  const a=s.indexOf('['),b=s.lastIndexOf(']');if(a>=0&&b>a)s=s.slice(a,b+1);
+  const arr=JSON.parse(s);return Array.isArray(arr)?arr:[];
+}
+function searchTopics(){
+  found=[];
+  $('#sheet').innerHTML=`<h2>🔎 ネタを検索</h2>
+    <p class="mut">いま検索されてそうな症状ネタを、順位つきで提案します。</p>
+    <label>テーマの希望（空でもOK）</label>
+    <input id="se_hint" placeholder="例：睡眠 / 目の疲れ / ペット（空なら季節から）">
+    <p class="mut" id="se_note"></p>
+    <div id="se_list"></div>
+    <div class="actions">
+      <button class="btn ghost" onclick="closeOv()">閉じる</button>
+      <button class="btn" id="se_go" style="flex:1">🔎 検索する</button>
+    </div>`;
+  showOv();
+  $('#se_go').onclick=()=>runSearch();
+  $('#se_hint').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();runSearch();}});
+}
+async function runSearch(){
+  const hint=($('#se_hint').value||'').trim(),note=$('#se_note'),go=$('#se_go'),list=$('#se_list');
+  note.textContent='Claudeを呼んでいます…';
+  const s=await getSample();
+  if(!s){
+    note.innerHTML='このリンク外では自動検索が使えません。下のプロンプトをコピーして、チャットのClaudeに貼ってください。';
+    list.innerHTML=`<pre class="copybox" id="se_pr">${esc(buildSearchPrompt(hint))}</pre><div class="actions"><button class="btn" id="se_copy">📋 プロンプトをコピー</button></div>`;
+    $('#se_copy').onclick=()=>{navigator.clipboard.writeText(buildSearchPrompt(hint)).then(()=>toast('コピーしました'));};
+    return;
+  }
+  go.disabled=true;list.innerHTML='';note.textContent='検索中…（15秒ほど）';
+  try{
+    const r=await s(buildSearchPrompt(hint),{modelTier:'default'});
+    found=parseJSONArr((r&&r.text)||'');
+    if(found.length===0)throw new Error('empty');
+    note.textContent='気になるネタを「＋ネタ帳に追加」。';
+    list.innerHTML=found.map((f,i)=>`<div class="card">
+      <h3>${i+1}. ${esc(f.sym||'')}</h3>
+      <div class="mut">KW：${esc(f.kw||'')}</div>
+      <div class="mut">${esc(f.title||'')}</div>
+      <div class="mut">🗓 ${esc(f.timing||'')}　💡 ${esc(f.why||'')}</div>
+      <div class="actions"><button class="btn sub" id="fd_${i}" onclick="addFound(${i})">＋ ネタ帳に追加</button></div>
+    </div>`).join('');
+  }catch(e){note.textContent='うまく取得できませんでした。もう一度お試しください。';}
+  go.disabled=false;
+}
+function addFound(i){
+  const f=found[i];if(!f)return;
+  topics.unshift({id:uid(),sym:f.sym||'',kw:f.kw||'',title:f.title||'',timing:f.timing||'',status:'未着手',memo:f.why||''});
+  save(K_T,topics);renderTopics();
+  const btn=document.getElementById('fd_'+i);if(btn){btn.disabled=true;btn.textContent='✓ 追加済み';}
+  toast('ネタ帳に追加しました');
+}
 function buildDeepPrompt(t){
   return `${AXIS}\n\n次のブログのネタを深掘りして、記事を書く前の「設計メモ」を作ってください。\n【ネタ】${t.sym}\n狙うキーワード：${t.kw}\nタイトル案：${t.title}\n投稿時期：${t.timing}\n${t.memo?'メモ：'+t.memo:''}\n\n次の見出しで、箇条書き中心に整理：\n■ 本気で読む人は誰か（年代・性別・生活の状況）\n■ 今困っている場面（具体的なシーン）\n■ 放置すると失うもの（だから読みたくなる理由）\n■ 検索・相談で使う言葉（実際の検索語・つぶやき）\n■ 刺さる切り口・フック（最初の2行で言うこと）\n■ 記事で伝える核（体の「流れ」でどう説明するか）\n■ 自宅でできるセルフケア案（4つ）\n■ タイトル候補（3つ・症状名＋玉出）\n\n設計メモだけを出力してください（前置き不要）。`;
 }
@@ -468,6 +528,7 @@ function showOv(){$('#ov').classList.add('on');}
 function closeOv(){$('#ov').classList.remove('on');}
 $('#ov').onclick=e=>{if(e.target.id==='ov')closeOv();};
 $('#addTopic').onclick=()=>openTopic(null);
+$('#searchTopic').onclick=()=>searchTopics();
 $('#addArticle').onclick=()=>openArticle(null);
 $('#fTopic').onchange=renderTopics;
 $('#fMedia').onchange=renderArticles;

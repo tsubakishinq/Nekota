@@ -2569,11 +2569,61 @@ function removeSchDayPatient(pid){
   var p=patients.find(function(x){return String(x.id)===String(pid);});
   var key=schMonthKey(schYear,schMonth),day=window._schDayNum;
   if(!p||!schedules[key]||!schedules[key][p.id])return;
-  if(!confirm('No.'+p.num+' '+p.name+' を'+(schMonth+1)+'月'+day+'日から削除しますか？'))return;
-  schedules[key][p.id]=schedules[key][p.id].filter(function(d){return d!==day;});
-  saveSchedules();
-  renderSchedule();
-  showToast('✓ 削除しました');
+  pageDialog('No.'+p.num+' '+p.name+' を'+(schMonth+1)+'月'+day+'日から削除しますか？','削除する',function(){
+    schedules[key][p.id]=schedules[key][p.id].filter(function(d){return d!==day;});
+    saveSchedules();clearFeeCache();
+    renderSchedule();
+    showToast('✓ 削除しました');
+  });
+}
+// ===== 日別：この日だけ作り直す =====
+var schDayUndo=null; // {key,day,before:{pid:[days]}}
+function schDayDefaultCount(y,m,day){
+  var sch=schedules[schMonthKey(y,m)]||{},cnt={};
+  Object.keys(sch).forEach(function(pid){(sch[pid]||[]).forEach(function(d){cnt[d]=(cnt[d]||0)+1;});});
+  if(cnt[day])return cnt[day];
+  var w=getWorkDays(y,m).filter(function(d){return d!==day&&cnt[d];});
+  if(!w.length)return Math.min(20,getDayLimit(y,m,day));
+  return Math.min(getDayLimit(y,m,day),Math.round(w.reduce(function(a,d){return a+cnt[d];},0)/w.length));
+}
+function adjSchRegenN(v){var e=document.getElementById('schRegenN');if(!e)return;e.value=Math.max(0,(parseInt(e.value)||0)+v);}
+function regenSchDay(){
+  var y=schYear,m=schMonth,day=window._schDayNum,key=schMonthKey(y,m);
+  var n=Math.max(0,parseInt((document.getElementById('schRegenN')||{}).value)||0);
+  var today=new Date(),isPast=new Date(y,m,day)<new Date(today.getFullYear(),today.getMonth(),today.getDate());
+  pageDialog((isPast?'⚠️ もう過ぎた日です！\n\n':'')+(m+1)+'月'+day+'日の来院予定を '+n+'名で作り直しますか？\n\n・今月通院する人の中から選び直します\n・前後の日に来る人は、なるべく選びません\n・金額を入力済みの人（実際に来た人）はそのまま残します\n・ほかの日の割振は変わりません\n\n（すぐ下の「元に戻す」で戻せます）','作り直す',function(){
+    if(!schedules[key])schedules[key]={};
+    var sch=schedules[key],ds=y+'-'+String(m+1).padStart(2,'0')+'-'+String(day).padStart(2,'0');
+    var before={};Object.keys(sch).forEach(function(pid){if((sch[pid]||[]).indexOf(day)!==-1)before[pid]=sch[pid].slice();});
+    var came={};records.forEach(function(r){if(r.date===ds)came[String(r.patientId)]=1;});
+    var keep=Object.keys(before).filter(function(pid){return came[pid];});
+    Object.keys(before).forEach(function(pid){if(!came[pid])sch[pid]=sch[pid].filter(function(d){return d!==day;});});
+    var pool=patients.filter(function(p){
+      var k=String(p.id);if(came[k])return false;
+      return isAttending(p,y,m)||(sch[p.id]||[]).length;
+    });
+    // 点数：前後の日に来る人・大協で10日になる人は後回し。通院日数が少ない人を少し優先
+    var scored=pool.map(function(p){
+      var ds2=sch[p.id]||[],sc=Math.random();
+      if(ds2.indexOf(day-1)!==-1||ds2.indexOf(day+1)!==-1)sc+=10;
+      if(isDaikyo(p)&&ds2.length===9)sc+=20;
+      sc+=ds2.length*0.05;
+      return {p:p,sc:sc};
+    }).sort(function(a,b){return a.sc-b.sc;});
+    var need=Math.max(0,n-keep.length),picked=scored.slice(0,need);
+    picked.forEach(function(x){var a=sch[x.p.id]||[];a.push(day);sch[x.p.id]=a.sort(function(a,b){return a-b;});});
+    schDayUndo={key:key,day:day,before:before,added:picked.map(function(x){return String(x.p.id);})};
+    saveSchedules();clearFeeCache();renderSchedule();
+    showToast('✓ '+(m+1)+'月'+day+'日を'+(keep.length+picked.length)+'名で作り直しました'+(picked.length<need?'（候補が足りません）':''));
+  });
+}
+function undoSchDay(){
+  var u=schDayUndo;if(!u)return;
+  var sch=schedules[u.key]||{};
+  u.added.forEach(function(pid){if(sch[pid])sch[pid]=sch[pid].filter(function(d){return d!==u.day;});});
+  Object.keys(u.before).forEach(function(pid){sch[pid]=u.before[pid].slice();});
+  schedules[u.key]=sch;schDayUndo=null;
+  saveSchedules();clearFeeCache();renderSchedule();showToast('✓ 元に戻しました');
 }
 
 function renderSchDay() {
@@ -2620,6 +2670,19 @@ function renderSchDay() {
       '<input type="text" id="schDayAddInput" placeholder="患者番号 または 名前" oninput="onSchDayAddInput()" onkeydown="if(event.key===\'Enter\')addSchDayPatient()">'+
       '<button onclick="addSchDayPatient()">追加</button>'+
     '</div><div class="sch-day-add-hint" id="schDayAddHint"></div></div>';
+  // この日だけ作り直す
+  var undoHere=schDayUndo&&schDayUndo.key===key&&schDayUndo.day===day;
+  html += '<div class="sch-day-add" style="border-color:var(--success)">'+
+    '<div style="font-size:13px;font-weight:700;margin-bottom:8px">🔀 この日だけ作り直す（再生成）</div>'+
+    '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">'+
+      '<button class="limit-btn" onclick="adjSchRegenN(-1)">－1</button>'+
+      '<input id="schRegenN" type="number" inputmode="numeric" value="'+schDayDefaultCount(y,m,day)+'" style="width:64px;text-align:center;font-size:18px;font-weight:700;padding:6px;border:1px solid var(--border);border-radius:8px">'+
+      '<span style="font-size:13px">名</span>'+
+      '<button class="limit-btn" onclick="adjSchRegenN(1)">＋1</button>'+
+      '<button onclick="regenSchDay()" style="margin-left:auto;padding:10px 14px;border:none;border-radius:8px;background:var(--success);color:#fff;font-weight:700;font-size:14px;cursor:pointer">作り直す</button>'+
+    '</div>'+
+    (undoHere?'<button onclick="undoSchDay()" style="margin-top:8px;width:100%;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--bg);font-size:13px;cursor:pointer">↩ この日を作り直す前に戻す</button>':'')+
+    '</div>';
 
   if(visitors.length === 0) {
     html += '<div class="sch-day-empty">この日の来院予定はありません</div>';

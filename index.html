@@ -601,6 +601,7 @@
     <button onclick="schChangeMonth(1)">▶</button>
   </div>
   <button class="btn-primary" style="margin-bottom:12px" onclick="generateAll()" id="schGenBtn">🔄 今月のスケジュールを生成</button>
+  <button class="btn-secondary" style="margin-bottom:12px;width:100%;border-color:var(--success);color:var(--success);font-weight:700" onclick="balanceMonth()" id="schBalBtn">⚖️ 日ごとの人数をならす（±5以内）</button>
   <button class="btn-secondary" style="margin-bottom:12px;width:100%;display:none;border-color:#e67e22;color:#b9600f;font-weight:700" onclick="undoSchedule()" id="schUndoBtn">↩ 生成・再生成の前に戻す</button>
   <button class="btn-secondary" style="margin-bottom:12px;width:100%" onclick="printSchList()">🖨 割振一覧表を印刷（紙で見ながら入力用）</button>
   <div style="text-align:right;font-size:10px;color:var(--ink-light);margin:-8px 0 10px">一覧表 版：9/30-前月列あり</div>
@@ -2097,6 +2098,20 @@ function getTargetDays(p, forceUnder10){
 function genOnePat(y,m,forceUnder10,p){
   const work=getWorkDays(y,m);
   const target=Math.min(getTargetDays(p||{},forceUnder10), work.length);
+  // ほかの人の割振がある月は「人数が少ない日」から選んで、日ごとの人数をそろえる
+  const cur=schedules[schMonthKey(y,m)]||{},cnt={};let any=false;
+  work.forEach(function(d){cnt[d]=0;});
+  Object.keys(cur).forEach(function(pid){if(p&&String(pid)===String(p.id))return;(cur[pid]||[]).forEach(function(d){if(cnt[d]!==undefined){cnt[d]++;any=true;}});});
+  if(any){
+    const sel=[];
+    const pick=function(sp){let best=-1,bc=Infinity;work.forEach(function(d){
+      if(sel.indexOf(d)!==-1)return;
+      if(sp&&sel.some(function(x){return Math.abs(x-d)<2;}))return;
+      if(cnt[d]<bc||(cnt[d]===bc&&Math.random()<0.5)){bc=cnt[d];best=d;}
+    });return best;};
+    while(sel.length<target){let d=pick(true);if(d===-1)d=pick(false);if(d===-1)break;sel.push(d);cnt[d]++;}
+    return sel.sort(function(a,b){return a-b;});
+  }
   const sorted=schShuffle(work).slice(0,target*2).sort(function(a,b){return a-b;});
   const sel=[];let last=-2;
   for(let i=0;i<sorted.length;i++){
@@ -2244,9 +2259,69 @@ function generateAll(){
 
   pushSchUndo(key);
   schedules[key]=result;
-  saveSchedules();
+  balanceSch(y,m,5);
+  saveSchedules();clearFeeCache();
   showToast('✓ スケジュールを生成しました');
   renderSchedule();
+}
+
+// ===== 日ごとの人数をならす（各患者の通院日数は変えずに、多い日→少ない日へ移す）=====
+// 過ぎた日・金額入力済み（実際に来た）の日は動かさない。目標は平均±5以内（できればもっと狭く）
+function balanceSch(y,m,tol){
+  var key=schMonthKey(y,m),sch=schedules[key]||{},work=getWorkDays(y,m);
+  var now=new Date(),todayKey=now.getFullYear()*10000+(now.getMonth()+1)*100+now.getDate();
+  var free=work.filter(function(d){return y*10000+(m+1)*100+d>=todayKey;});
+  var res={moved:0,min:0,max:0,avg:0,days:free.length};
+  if(free.length<2)return res;
+  var came={},pre=y+'-'+String(m+1).padStart(2,'0')+'-';
+  records.forEach(function(r){if(r.date&&r.date.indexOf(pre)===0)came[String(r.patientId)+'_'+parseInt(r.date.slice(8,10))]=1;});
+  var cnt={};free.forEach(function(d){cnt[d]=0;});
+  Object.keys(sch).forEach(function(pid){(sch[pid]||[]).forEach(function(d){if(cnt[d]!==undefined)cnt[d]++;});});
+  var tryMove=function(){
+    var desc=free.slice().sort(function(a,b){return cnt[b]-cnt[a];}),asc=desc.slice().reverse();
+    for(var i=0;i<desc.length;i++){var h=desc[i];
+      for(var j=0;j<asc.length;j++){var l=asc[j];
+        if(cnt[h]-cnt[l]<=Math.max(2,tol>=5?4:tol))return false; // もう十分そろっている
+        if(cnt[l]+1>getDayLimit(y,m,l))continue;
+        var best=null,bs=Infinity;
+        Object.keys(sch).forEach(function(pid){
+          var a=sch[pid]||[];
+          if(a.indexOf(h)===-1||a.indexOf(l)!==-1||came[pid+'_'+h])return;
+          var sc=Math.random();
+          if(a.some(function(x){return x!==h&&Math.abs(x-l)<2;}))sc+=10; // 連日になる人は後回し
+          if(sc<bs){bs=sc;best=pid;}
+        });
+        if(best){
+          sch[best]=sch[best].filter(function(x){return x!==h;}).concat([l]).sort(function(a,b){return a-b;});
+          cnt[h]--;cnt[l]++;return true;
+        }
+      }
+    }
+    return false;
+  };
+  var g=0;while(g++<3000&&tryMove())res.moved++;
+  var vals=free.map(function(d){return cnt[d];});
+  res.min=Math.min.apply(null,vals);res.max=Math.max.apply(null,vals);
+  res.avg=Math.round(vals.reduce(function(a,b){return a+b;},0)/vals.length);
+  return res;
+}
+function schSpread(y,m){
+  var sch=schedules[schMonthKey(y,m)]||{},work=getWorkDays(y,m),cnt={};
+  work.forEach(function(d){cnt[d]=0;});
+  Object.keys(sch).forEach(function(pid){(sch[pid]||[]).forEach(function(d){if(cnt[d]!==undefined)cnt[d]++;});});
+  var v=work.map(function(d){return cnt[d];}).filter(function(x,i){return true;});
+  if(!v.length)return null;
+  return {min:Math.min.apply(null,v),max:Math.max.apply(null,v)};
+}
+function balanceMonth(){
+  var y=schYear,m=schMonth,key=schMonthKey(y,m);
+  if(!hasSchData(key)){showToast('まだ割振がありません');return;}
+  pageDialog((m+1)+'月の日ごとの人数をならします。\n\n・多い日の人を、少ない日へ移します（平均±5以内）\n・一人ひとりの通院日数は変わりません\n・過ぎた日と、金額を入力済みの日は動かしません\n\n（「生成・再生成の前に戻す」で戻せます）','ならす',function(){
+    pushSchUndo(key);
+    var r=balanceSch(y,m,5);
+    saveSchedules();clearFeeCache();renderSchedule();
+    showToast(r.days<2?'動かせる日がありません':'✓ '+r.moved+'件移動 → 1日 '+r.min+'〜'+r.max+'名');
+  });
 }
 
 function regenOne(pid){
@@ -2387,6 +2462,8 @@ function renderInsuranceTable(y, m, sch){
 function renderSchedule(){
   const y=schYear,m=schMonth,key=schMonthKey(y,m);
   document.getElementById('schLabel').textContent=y+'年'+(m+1)+'月';
+  var spr=schSpread(y,m),bb=document.getElementById('schBalBtn');
+  if(bb){bb.style.display=hasSchData(key)?'':'none';bb.innerHTML='⚖️ 日ごとの人数をならす（±5以内）'+(spr?'<br><span style="font-size:12px;font-weight:400">今：1日 '+spr.min+'〜'+spr.max+'名'+(spr.max-spr.min>10?'　<b style="color:var(--accent)">バラツキ大</b>':'')+'</span>':'');}
   document.getElementById('schGenBtn').textContent='🔄 '+(m+1)+'月のスケジュールを'+(hasSchData(key)?'作り直す':'生成');
   document.getElementById('schUndoBtn').style.display=(schUndo[key]&&schUndo[key].length)?'block':'none';
   const sch=schedules[key]||{};

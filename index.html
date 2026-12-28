@@ -2269,8 +2269,7 @@ function generateAll(){
 // 過ぎた日・金額入力済み（実際に来た）の日は動かさない。目標は平均±5以内（できればもっと狭く）
 function balanceSch(y,m,tol){
   var key=schMonthKey(y,m),sch=schedules[key]||{},work=getWorkDays(y,m);
-  var now=new Date(),todayKey=now.getFullYear()*10000+(now.getMonth()+1)*100+now.getDate();
-  var free=work.filter(function(d){return y*10000+(m+1)*100+d>=todayKey;});
+  var free=work.slice(); // 過ぎた日も対象（割振はレセプト用に後から整えることが多いため）
   var res={moved:0,min:0,max:0,avg:0,days:free.length};
   if(free.length<2)return res;
   var came={},pre=y+'-'+String(m+1).padStart(2,'0')+'-';
@@ -2316,11 +2315,12 @@ function schSpread(y,m){
 function balanceMonth(){
   var y=schYear,m=schMonth,key=schMonthKey(y,m);
   if(!hasSchData(key)){showToast('まだ割振がありません');return;}
-  pageDialog((m+1)+'月の日ごとの人数をならします。\n\n・多い日の人を、少ない日へ移します（平均±5以内）\n・一人ひとりの通院日数は変わりません\n・過ぎた日と、金額を入力済みの日は動かしません\n\n（「生成・再生成の前に戻す」で戻せます）','ならす',function(){
+  pageDialog((m+1)+'月の日ごとの人数をならします。\n\n・多い日の人を、少ない日へ移します（平均±5以内）\n・一人ひとりの通院日数は変わりません\n・過ぎた日も含めて、月全体でならします\n・金額を入力済みの人のその日は動かしません\n\n（「生成・再生成の前に戻す」で戻せます）','ならす',function(){
     pushSchUndo(key);
     var r=balanceSch(y,m,5);
     saveSchedules();clearFeeCache();renderSchedule();
-    showToast(r.days<2?'動かせる日がありません':'✓ '+r.moved+'件移動 → 1日 '+r.min+'〜'+r.max+'名');
+    var msg=r.days<2?'動かせる日がありません':(r.moved?'✓ '+r.moved+'件移動しました\n\n1日 '+r.min+'〜'+r.max+'名（平均'+r.avg+'名）にそろいました':'もうそろっています（1日 '+r.min+'〜'+r.max+'名）');
+    setTimeout(function(){pageDialog(msg);},50);
   });
 }
 

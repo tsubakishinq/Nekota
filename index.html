@@ -306,10 +306,10 @@
   .sch-day-nav{display:flex;align-items:center;gap:12px;margin-bottom:14px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 16px;}
   .sch-day-nav button{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:7px 12px;font-size:14px;cursor:pointer;}
   .sch-day-nav span{font-family:'DM Mono',monospace;font-size:14px;font-weight:500;flex:1;text-align:center;}
-  .sch-day-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
-  .sch-day-card-num{font-family:'DM Mono',monospace;font-size:12px;color:var(--ink-light);min-width:52px;}
-  .sch-day-card-name{font-size:14px;font-weight:700;flex:1;}
-  .sch-day-amount-input{width:90px;border:1.5px solid var(--border);border-radius:7px;padding:7px 9px;font-size:14px;font-family:'DM Mono',monospace;color:var(--ink);background:var(--bg);outline:none;text-align:right;}
+  .sch-day-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 14px;margin-bottom:8px;display:flex;align-items:center;gap:6px;flex-wrap:nowrap;}
+  .sch-day-card-num{font-family:'DM Mono',monospace;font-size:12px;color:var(--ink-light);min-width:44px;}
+  .sch-day-card-name{font-size:14px;font-weight:700;flex:1;min-width:0;}
+  .sch-day-amount-input{width:72px;border:1.5px solid var(--border);border-radius:7px;padding:7px 9px;font-size:14px;font-family:'DM Mono',monospace;color:var(--ink);background:var(--bg);outline:none;text-align:right;}
   .sch-day-del{border:1.5px solid #e6b0aa;background:#fdf2f0;color:var(--accent);border-radius:7px;padding:7px 10px;font-size:13px;font-weight:700;font-family:'Noto Sans JP',sans-serif;cursor:pointer;}
   .sch-day-add{background:var(--surface);border:2px dashed var(--accent);border-radius:10px;padding:12px;margin-bottom:10px;}
   .sch-day-add-row{display:flex;gap:8px;align-items:center;}
@@ -2809,8 +2809,9 @@ function renderSchDay() {
       var amountVal = rec ? rec.amount : '';
       html += '<div class="sch-day-card">';
       html += '<span class="sch-day-card-num">No.'+p.num+'</span>';
-      html += '<span class="sch-day-card-name">'+p.name+'</span>';
-      html += '<span class="sch-badge '+(dk?'dk':'ot')+'">'+(dk?'大阪協会':'その他')+'</span>';
+      var nth=dates.filter(function(x){return x<=day;}).length;
+      html += '<span class="sch-day-card-name">'+p.name+'<span style="display:block;font-size:12px;font-weight:700;color:'+(over?'var(--accent)':'var(--ink-light)')+';margin-top:2px;white-space:nowrap">月'+dates.length+'日<span style="font-weight:400">・'+nth+'回目</span></span></span>';
+      html += '<span class="sch-badge '+(dk?'dk':'ot')+'">'+(dk?'大協':'その他')+'</span>';
       if(over) html += '<span style="font-size:10px;color:var(--accent)">⚠️</span>';
       html += '<input type="number" class="sch-day-amount-input" inputmode="numeric" placeholder="¥0" value="'+amountVal+'" data-pid="'+p.id+'" data-date="'+ds+'" data-num="'+p.num+'" data-name="'+p.name+'" onchange="updateDayAmount(this)">';
       html += '<button class="sch-day-del" onclick="removeSchDayPatient('+JSON.stringify(String(p.id)).replace(/"/g,'&quot;')+')">削除</button>';

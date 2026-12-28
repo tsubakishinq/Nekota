@@ -633,8 +633,10 @@
       <div class="sch-legend-item"><div class="sch-dot" style="background:var(--blue-light);border:1px solid #2980b9"></div>大阪協会</div>
       <div class="sch-legend-item"><div class="sch-dot" style="background:#eafaf1;border:1px solid #27ae60"></div>その他</div>
       <div class="sch-legend-item"><div class="sch-dot" style="background:var(--accent-light);border:1px solid var(--accent)"></div>大阪協会10日超</div>
-    <div class="sch-legend-item"><div class="sch-dot" style="background:#f0f0f0;border:1px solid #ccc"></div>休診日（長押しで設定）</div>
+    <div class="sch-legend-item"><div class="sch-dot" style="background:#f0f0f0;border:1px solid #ccc"></div>休診日</div>
     </div>
+    <button type="button" id="schHolBtn" class="btn-secondary" style="width:100%;margin-bottom:10px;font-weight:700" onclick="toggleHolMode()">🗓 休みの日を設定（GW・正月など）</button>
+    <div id="schHolHint" style="display:none;background:#fff4e5;border:2px solid #e67e22;border-radius:10px;padding:10px;margin-bottom:10px;font-size:14px;font-weight:700;color:#b9600f">休みにする日をタップ（もう一度タップで解除）<br><span style="font-size:12px;font-weight:400">その日に入っている人は、ほかの日へ自動で移します</span></div>
     <div style="background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:14px;">
       <div style="display:grid;grid-template-columns:repeat(7,1fr);background:var(--bg);">
         <span style="text-align:center;font-size:10px;font-weight:700;padding:8px 0;color:#e74c3c">日</span>
@@ -2148,7 +2150,7 @@ function generateAll(){
 
   const dk=attendPatients.filter(function(p){return isDaikyo(p);});
   const ot=attendPatients.filter(function(p){return !isDaikyo(p);});
-  const allowOver=Math.min(Math.ceil(dk.length*0.30)-1, 10);
+  const allowOver=dkAllow(dk.length);
 
   // 全患者をシャッフルして処理
   const allPats=schShuffle(dk).concat(schShuffle(ot));
@@ -2259,6 +2261,7 @@ function generateAll(){
 
   pushSchUndo(key);
   schedules[key]=result;
+  enforceDaikyo(y,m);
   balanceSch(y,m,5);
   saveSchedules();clearFeeCache();
   showToast('✓ スケジュールを生成しました');
@@ -2281,7 +2284,7 @@ function balanceSch(y,m,tol){
     for(var i=0;i<desc.length;i++){var h=desc[i];
       for(var j=0;j<asc.length;j++){var l=asc[j];
         if(cnt[h]-cnt[l]<=Math.max(2,tol>=5?4:tol))return false; // もう十分そろっている
-        if(cnt[l]+1>getDayLimit(y,m,l))continue;
+        if(cnt[l]+1>getDayLimit(y,m,l)&&cnt[h]<=getDayLimit(y,m,h))continue; // 上限を超えさせない（多い日がもう超えている時は除く）
         var best=null,bs=Infinity;
         Object.keys(sch).forEach(function(pid){
           var a=sch[pid]||[];
@@ -2312,11 +2315,45 @@ function schSpread(y,m){
   if(!v.length)return null;
   return {min:Math.min.apply(null,v),max:Math.max.apply(null,v)};
 }
+// ===== 大阪協会：10日以上の人を「29%以下かつ10名以下」におさめる =====
+function dkAllow(n){return Math.min(Math.floor(n*0.29),10);}
+function enforceDaikyo(y,m){
+  var key=schMonthKey(y,m),sch=schedules[key]||{};
+  var dk=patients.filter(function(p){return isDaikyo(p)&&isAttending(p,y,m);});
+  var allow=dkAllow(dk.length);
+  var over=dk.filter(function(p){return (sch[p.id]||[]).length>=10;});
+  if(over.length<=allow)return 0;
+  var pre=y+'-'+String(m+1).padStart(2,'0')+'-',came={};
+  records.forEach(function(r){if(r.date&&r.date.indexOf(pre)===0)came[String(r.patientId)+'_'+parseInt(r.date.slice(8,10))]=1;});
+  var cnt={};Object.keys(sch).forEach(function(pid){(sch[pid]||[]).forEach(function(d){cnt[d]=(cnt[d]||0)+1;});});
+  // 日数が多い人を10日以上の枠に残し、10日に近い人から9日に減らす
+  over.sort(function(a,b){return (sch[b.id].length-sch[a.id].length)||(Math.random()-0.5);});
+  var fixed=0;
+  over.slice(allow).forEach(function(p){
+    var a=sch[p.id].slice();
+    while(a.length>9){
+      var cand=a.filter(function(d){return !came[String(p.id)+'_'+d];});
+      if(!cand.length)break;
+      cand.sort(function(x,z){return (cnt[z]||0)-(cnt[x]||0)||(Math.random()-0.5);});
+      var d=cand[0];a=a.filter(function(x){return x!==d;});cnt[d]--;
+    }
+    sch[p.id]=a;if(a.length<10)fixed++;
+  });
+  return fixed;
+}
+function fixDaikyoMonth(){
+  var y=schYear,m=schMonth,key=schMonthKey(y,m);
+  pushSchUndo(key);
+  var n=enforceDaikyo(y,m);balanceSch(y,m,5);
+  saveSchedules();clearFeeCache();renderSchedule();
+  showToast(n?'✓ '+n+'名を9日にして29%以下にしました':'もう基準内です');
+}
 function balanceMonth(){
   var y=schYear,m=schMonth,key=schMonthKey(y,m);
   if(!hasSchData(key)){showToast('まだ割振がありません');return;}
   pageDialog((m+1)+'月の日ごとの人数をならします。\n\n・多い日の人を、少ない日へ移します（平均±5以内）\n・一人ひとりの通院日数は変わりません\n・過ぎた日も含めて、月全体でならします\n・金額を入力済みの人のその日は動かしません\n\n（「生成・再生成の前に戻す」で戻せます）','ならす',function(){
     pushSchUndo(key);
+    enforceDaikyo(y,m);
     var r=balanceSch(y,m,5);
     saveSchedules();clearFeeCache();renderSchedule();
     var msg=r.days<2?'動かせる日がありません':(r.moved?'✓ '+r.moved+'件移動しました\n\n1日 '+r.min+'〜'+r.max+'名（平均'+r.avg+'名）にそろいました':'もうそろっています（1日 '+r.min+'〜'+r.max+'名）');
@@ -2331,7 +2368,7 @@ function regenOne(pid){
   let forceUnder=false;
   if(isDaikyo(p)){
     const dk=patients.filter(x=>isDaikyo(x) && isAttending(x,schYear,schMonth));
-    const allow=Math.min(Math.ceil(dk.length*0.30)-1, 10);
+    const allow=dkAllow(dk.length);
     const cur=dk.filter(x=>x.id!==pid&&((schedules[key][x.id]||[]).length>=10)).length;
     forceUnder=cur>=allow;
   }
@@ -2473,15 +2510,16 @@ function renderSchedule(){
   const dkOver=dk.filter(p=>(sch[p.id]||[]).length>=10).length;
   const pct=dk.length>0?Math.round(dkOver/dk.length*100):0;
     var dkOverList=dk.filter(function(p){return(sch[p.id]||[]).length>=10;});
-  var dkLimitOk=dkOver<=10 && pct<30;
+  var dkLimitOk=dkOver<=dkAllow(dk.length);
   document.getElementById('schStatRow').innerHTML=
     '<div class="stat-card"><div class="sl">大阪協会患者数</div><div class="sv" style="color:var(--blue)">'+dk.length+'名</div></div>'+
     '<div class="stat-card" onclick="showDkOverList()" style="cursor:pointer;border-color:var(--accent)"><div class="sl">大阪協会・10日以上 👆タップ</div><div class="sv" style="color:'+(dkLimitOk?'var(--success)':'var(--accent)')+'">'+dkOver+'名（'+pct+'%）</div></div>';
   const barOk=dkLimitOk;
   document.getElementById('daikyoBar').className='daikyo-bar '+(barOk?'ok':'warn');
   document.getElementById('daikyoBar').innerHTML=barOk
-    ?'✅ 大阪協会・10日以上は <strong>'+dkOver+'名（'+pct+'%）</strong>　基準30%未満・10名以下 ✓'
-    :'⚠️ 大阪協会・10日以上が <strong>'+dkOver+'名（'+pct+'%）</strong> — 基準（30%未満かつ10名以下）超！再生成してください';
+    ?'✅ 大阪協会・10日以上は <strong>'+dkOver+'名（'+pct+'%）</strong>　基準29%以下・10名以下 ✓'
+    :'⚠️ 大阪協会・10日以上が <strong>'+dkOver+'名（'+pct+'%）</strong> — 基準（29%以下かつ10名以下＝'+dkAllow(dk.length)+'名まで）超！'+
+      '<button type="button" onclick="fixDaikyoMonth()" style="display:block;width:100%;margin-top:8px;padding:10px;border:none;border-radius:8px;background:var(--accent);color:#fff;font-weight:700;font-size:15px;cursor:pointer">🔧 29%以下に直す</button>';
 
   const dayMap={};
   patients.forEach(function(p){
@@ -2517,10 +2555,7 @@ function renderSchedule(){
     if(hasCustomLimit&&!isSun&&!isHoliday) inner+='<div style="width:6px;height:6px;background:#8e44ad;border-radius:50%;margin:1px auto"></div>';
     var cellStyle=(isSun||isHoliday)?'background:'+(isHoliday?'#f0f0f0':'#fff8f8')+';':'';
     html+='<div class="sch-cal-cell '+(isOverLimit&&!isHoliday?'over-limit':'')+'" style="'+cellStyle+';-webkit-touch-callout:none;user-select:none;" '+
-      'onclick="schJumpToDay('+d+')" '+
-      'ontouchstart="window._lpTimer=setTimeout(function(){schCalCellLongPress('+d+')},600)" '+
-      'ontouchend="clearTimeout(window._lpTimer)" '+
-      'ontouchmove="clearTimeout(window._lpTimer)">'+inner+'</div>';
+      'onclick="schCalTap('+d+')">'+inner+'</div>';
   }
   document.getElementById('schCalDays').innerHTML=html;
   renderInsuranceTable(y, m, sch);
@@ -2948,6 +2983,40 @@ function schJumpToDay(d) {
   switchSchTab('day');
 }
 
+var _holMode=false;
+function toggleHolMode(){
+  _holMode=!_holMode;
+  var b=document.getElementById('schHolBtn');
+  b.textContent=_holMode?'✓ 休みの設定を終わる':'🗓 休みの日を設定（GW・正月など）';
+  b.style.background=_holMode?'#e67e22':'';b.style.color=_holMode?'#fff':'';
+  document.getElementById('schHolHint').style.display=_holMode?'block':'none';
+}
+function schCalTap(d){
+  if(!_holMode){schJumpToDay(d);return;}
+  var y=schYear,m=schMonth,key=schMonthKey(y,m);
+  if(new Date(y,m,d).getDay()===0){showToast('日曜はもともと休みです');return;}
+  var was=getHolidays(y,m).indexOf(d)!==-1;
+  toggleHoliday(y,m,d);
+  var moved=0;
+  if(!was){
+    var sch=schedules[key]||{},has=Object.keys(sch).filter(function(pid){return (sch[pid]||[]).indexOf(d)!==-1;});
+    if(has.length){
+      pushSchUndo(key);
+      var work=getWorkDays(y,m),cnt={};work.forEach(function(x){cnt[x]=0;});
+      Object.keys(sch).forEach(function(pid){(sch[pid]||[]).forEach(function(x){if(cnt[x]!==undefined)cnt[x]++;});});
+      has.forEach(function(pid){
+        var a=sch[pid].filter(function(x){return x!==d;}),best=-1,bs=Infinity;
+        work.forEach(function(x){if(a.indexOf(x)!==-1)return;var sc=cnt[x]+(a.some(function(z){return Math.abs(z-x)<2;})?100:0)+Math.random()*0.5;if(sc<bs){bs=sc;best=x;}});
+        if(best!==-1){a.push(best);cnt[best]++;}
+        sch[pid]=a.sort(function(p,q){return p-q;});moved++;
+      });
+      balanceSch(y,m,5);
+      saveSchedules();clearFeeCache();
+    }
+  }
+  showToast(was?d+'日の休みを解除':d+'日を休みに設定'+(moved?'（'+moved+'名をほかの日へ移動）':''));
+  renderSchedule();
+}
 function schCalCellClick(d, event) {
   // 長押し判定用
   window._schDayNum = d;
@@ -3968,7 +4037,7 @@ function toggleRcv(ym,pid,el){
   var p=patients.find(function(x){return String(x.id)===String(pid);}),t=rcTarget(),key=schMonthKey(t.y,t.m);
   if(p&&on){
     var had=((schedules[key]||{})[p.id]||[]).length;
-    rcAddToMonth(p,t.y,t.m);saveAttendFlags();saveSchedules();clearFeeCache();renderBillingCal();
+    rcAddToMonth(p,t.y,t.m);enforceDaikyo(t.y,t.m);saveAttendFlags();saveSchedules();clearFeeCache();renderBillingCal();
     if(!had)showToast('✓ '+p.name+' を'+(t.m+1)+'月の割振に追加');
   }else if(p&&((schedules[key]||{})[p.id]||[]).length){
     pageDialog(p.name+' の✓を外しました。\n\n'+(t.m+1)+'月の割振からも外しますか？','割振から外す',function(){
@@ -4049,7 +4118,7 @@ function rcAddChecked(){
   if(!list.length){pageDialog('「受」に✓が付いている人がいません。');return;}
   var key=schMonthKey(t.y,t.m),already=list.filter(function(x){return ((schedules[key]||{})[x.p.id]||[]).length;}).length;
   pageDialog('✓ の '+list.length+'名を '+(t.m+1)+'月の割振に追加します。\n\n・まだ'+(t.m+1)+'月の通院日がない人（'+(list.length-already)+'名）は、通院日を自動で割り振ります\n・もう'+(t.m+1)+'月の通院日がある人（'+already+'名）はそのままです\n\n追加しますか？','追加する',function(){
-    var n=0;list.forEach(function(x){if(rcAddToMonth(x.p,t.y,t.m))n++;});
+    var n=0;list.forEach(function(x){if(rcAddToMonth(x.p,t.y,t.m))n++;});enforceDaikyo(t.y,t.m);
     saveAttendFlags();saveSchedules();clearFeeCache();renderBillingCal();rcUpdateBanner();
     showToast('✓ '+(t.m+1)+'月の割振に'+list.length+'名追加（新しく割り振り '+n+'名）');
   });
@@ -4066,7 +4135,7 @@ function rcAddNew(){
     patients.push(p);savePat();isNew=true;
     var di=deletedNums.map(String).indexOf(num);if(di!==-1){deletedNums.splice(di,1);saveDeletedNums();}
   }
-  rcAddToMonth(p,t.y,t.m);
+  rcAddToMonth(p,t.y,t.m);enforceDaikyo(t.y,t.m);
   saveAttendFlags();saveSchedules();clearFeeCache();renderBillingCal();
   // 上の表にも出す（✓付き）
   var r=getReceRows(),ym=receYm(r);

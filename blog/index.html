@@ -77,6 +77,7 @@
 <header>
   <h1>🌸 つばき ブログ記事メーカー</h1>
   <span class="date" id="today"></span>
+  <span class="date" id="saveBadge" style="display:block;font-size:11px;opacity:.9">保存先を確認中…</span>
 </header>
 <nav>
   <button class="on" data-tab="topics">ネタ帳</button>
@@ -153,8 +154,58 @@ const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const esc=s=>(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
-const save=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+const save=(k,v)=>{localStorage.setItem(k,JSON.stringify(v));scheduleSync(k);};
 let topics=load(K_T,[]), articles=load(K_A,[]);
+
+// ===== 保存：クラウド(db)＋この端末(localStorage)のハイブリッド =====
+// 以前はこの端末だけに保存していたため、別の日・別端末・更新後に消えることがあった。
+// dbが使えるとき（この公開リンク）はクラウドに保存し、どこで開いても残るようにする。
+let db=null,_db,_dbTried=false,syncTimer=null;
+const knownIds={topics:new Set(),articles:new Set()}, lastJSON={topics:{},articles:{}};
+function colFor(k){return k===K_T?'topics':k===K_A?'articles':null;}
+async function getDB(){if(_dbTried)return _db;_dbTried=true;try{_db=(window.claude&&claude.use)?await claude.use('db'):null;}catch(e){_db=null;}return _db;}
+function scheduleSync(k){if(!db||!colFor(k))return;clearTimeout(syncTimer);syncTimer=setTimeout(()=>{syncCol('topics',topics);syncCol('articles',articles);},400);}
+function syncCol(col,arr){
+  if(!db)return;
+  const cur=new Set();
+  arr.forEach(o=>{if(!o||!o.id)return;cur.add(o.id);if(!o._o)o._o=Date.now();const j=JSON.stringify(o);if(lastJSON[col][o.id]!==j){try{db.doc(col+'/'+o.id).set(o);}catch(e){}lastJSON[col][o.id]=j;}});
+  knownIds[col].forEach(id=>{if(!cur.has(id)){try{db.doc(col+'/'+id).delete();}catch(e){}delete lastJSON[col][id];}});
+  knownIds[col]=cur;
+}
+async function initDB(){
+  const badge=$('#saveBadge');
+  db=await getDB();
+  if(!db){if(badge)badge.textContent='📱 この端末に保存（バックアップは使い方＞書き出し）';return;}
+  if(badge)badge.textContent='☁️ クラウド保存（どの端末でも残ります）';
+  watchCol('topics',K_T,a=>{topics=a;renderTopics();});
+  watchCol('articles',K_A,a=>{articles=a;renderArticles();});
+}
+function watchCol(col,key,apply){
+  const base=col==='topics'?topics:articles;
+  let to=setTimeout(()=>{},10000);
+  try{
+    db.collection(col).onSnapshot(snap=>{
+      const fromCache=snap.metadata&&snap.metadata.fromCache;
+      const rows=(snap.docs||[]).map(d=>d.data());
+      if(rows.length===0){
+        if(fromCache)return;            // サーバ未応答→待つ
+        clearTimeout(to);
+        if(base.length>0) migrateUp(col); // 初回：この端末のデータをクラウドへ引っ越し
+        return;
+      }
+      clearTimeout(to);
+      rows.sort((a,b)=>(b._o||0)-(a._o||0));
+      knownIds[col]=new Set(rows.map(r=>r.id));
+      rows.forEach(r=>lastJSON[col][r.id]=JSON.stringify(r));
+      apply(rows); localStorage.setItem(key,JSON.stringify(rows));
+    });
+  }catch(e){clearTimeout(to);}
+}
+function migrateUp(col){
+  const arr=col==='topics'?topics:articles, base=Date.now();
+  arr.forEach((o,i)=>{if(!o._o)o._o=base-i;});
+  save(col==='topics'?K_T:K_A,arr);     // scheduleSync→syncColで全件アップ
+}
 
 // 初回シード（今週の候補5件）
 if(!localStorage.getItem(K_SEED)){
@@ -563,7 +614,7 @@ $('#importFile').onchange=e=>{
   r.readAsText(f);e.target.value='';
 };
 
-renderTopics();renderArticles();
+renderTopics();renderArticles();initDB();
 </script>
 </body>
 </html>

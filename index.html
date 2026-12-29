@@ -2938,6 +2938,43 @@ function renderSchPatient() {
 // モーダルで確認する。割り振り自体は変更しない（読み取り専用）。
 // 割振表で患者名をタップ：その患者の通院日をカレンダーで表示し、日をタップで通院ON/OFF
 var schPatDaysPid=null;
+// ===== 患者ごとのチェック（最大8個・1年で自動で消える）=====
+const PAT_MARK_KEY='sekkotsu_pat_marks';
+let patMarks=JSON.parse(localStorage.getItem(PAT_MARK_KEY)||'{}'); // {patientId:[{ym:'YYYY-MM',at:ISO}]}
+var PAT_MARK_MAX=8;
+function getPatMarks(pid){
+  // 付けた月から1年（12か月）たったものは消す
+  var now=new Date(),cur=now.getFullYear()*12+now.getMonth();
+  var a=(patMarks[String(pid)]||[]).filter(function(x){var v=parseInt(x.ym.slice(0,4))*12+parseInt(x.ym.slice(5,7))-1;return cur-v<12;});
+  if(a.length!==(patMarks[String(pid)]||[]).length){patMarks[String(pid)]=a;localStorage.setItem(PAT_MARK_KEY,JSON.stringify(patMarks));}
+  return a;
+}
+function patMarksHtml(pid){
+  var a=getPatMarks(pid),h='<div style="display:flex;align-items:center;gap:4px;flex-wrap:nowrap;margin:0 0 10px">'+
+    '<span style="font-size:12px;font-weight:700;color:var(--ink-light);margin-right:2px">✓'+a.length+'/'+PAT_MARK_MAX+'</span>';
+  for(var i=0;i<PAT_MARK_MAX;i++){
+    var x=a[i];
+    h+='<button type="button" onclick="tapPatMark('+i+')" title="'+(x?x.ym.replace('-','年')+'月（'+(function(v){var t=parseInt(v.slice(0,4))*12+parseInt(v.slice(5,7))-1+12;return Math.floor(t/12)+'年'+(t%12+1)+'月';})(x.ym)+'に消えます）':'タップでチェック')+'" style="width:30px;height:30px;flex:0 0 30px;border-radius:50%;border:2px solid '+(x?'var(--accent)':'var(--border)')+';background:'+(x?'var(--accent)':'var(--surface)')+';color:#fff;font-weight:700;font-size:'+(x&&parseInt(x.ym.slice(5,7))>=10?'13':'15')+'px;padding:0;cursor:pointer;font-family:inherit">'+(x?parseInt(x.ym.slice(5,7)):'')+'</button>';
+  }
+  return h+'</div>';
+}
+function tapPatMark(i){
+  var pid=schPatDaysPid,k=String(pid),a=getPatMarks(pid);
+  var ym=schMonthKey(schYear,schMonth);
+  if(a[i]){
+    var x=a[i];
+    pageDialog(parseInt(x.ym.slice(5,7))+'月のチェックを外しますか？','外す',function(){
+      a.splice(i,1);patMarks[k]=a;localStorage.setItem(PAT_MARK_KEY,JSON.stringify(patMarks));showSchPatientDays(pid);
+    });
+    return;
+  }
+  if(a.length>=PAT_MARK_MAX){showToast('チェックは'+PAT_MARK_MAX+'個までです');return;}
+  a.push({ym:ym,at:new Date().toISOString()});
+  a.sort(function(p,q){return p.ym<q.ym?-1:p.ym>q.ym?1:0;});
+  patMarks[k]=a;localStorage.setItem(PAT_MARK_KEY,JSON.stringify(patMarks));
+  showToast('✓ '+(schMonth+1)+'月のチェックを付けました');
+  showSchPatientDays(pid);
+}
 function showSchPatientDays(pid){
   var p=patients.find(function(x){return x.id===pid;});
   if(!p)return;
@@ -2952,14 +2989,14 @@ function showSchPatientDays(pid){
     '<span class="sch-pat-name">No.'+p.num+'　'+p.name+'</span>'+
     '<span class="sch-badge cnt '+(!over?'ok':'')+'">'+dates.length+'日</span>'+
     (over?'<span style="font-size:10px;color:var(--accent)">⚠️</span>':'')+
-    '</div><div class="sch-padd-days">';
+    '</div>'+patMarksHtml(pid)+'<div class="sch-padd-days">';
   ['日','月','火','水','木','金','土'].forEach(function(w,i){html+='<div style="text-align:center;font-size:11px;font-weight:700;color:'+(i===0?'#e74c3c':i===6?'#3498db':'var(--ink-light)')+'">'+w+'</div>';});
   for(var i=0;i<first;i++)html+='<div></div>';
   for(var d=1;d<=dim;d++){
     var on=dates.indexOf(d)!==-1,dow=new Date(y,m,d).getDay(),off=dow===0||hols.indexOf(d)!==-1;
     html+='<button type="button" class="sch-padd-day'+(on?' on':'')+'" style="'+(!on&&off?'background:#f3f3f3;color:'+(dow===0?'#e74c3c':'#999')+';':'')+'" onclick="toggleSchPatientDay('+d+')">'+(on?'○':'')+'<div style="font-size:'+(on?'11':'15')+'px">'+d+'</div></button>';
   }
-  html+='</div><div style="font-size:11px;color:var(--ink-light);line-height:1.6">赤（○）＝通院する日。タップで付け外しできます（すぐ保存）。</div>';
+  html+='</div><div style="font-size:11px;color:var(--ink-light);line-height:1.6">赤（○）＝通院する日。タップで付け外しできます（すぐ保存）。<br>上の丸（チェック）＝タップすると、見ている月の数字が入ります。8個まで・付けた月から1年で自動で消えます。</div>';
   document.getElementById('schPatDaysBody').innerHTML=html;
   document.getElementById('schPatDaysModal').classList.add('open');
 }
@@ -3177,6 +3214,8 @@ function backupData(){
     dayOrder: JSON.parse(localStorage.getItem('sekkotsu_day_order') || '{}'),
     reservations: JSON.parse(localStorage.getItem('sekkotsu_reservations') || '[]'),
     receRcv: JSON.parse(localStorage.getItem('sekkotsu_rece_received') || '{}'),
+    receExtra: JSON.parse(localStorage.getItem('sekkotsu_rece_extra') || '{}'),
+    patMarks: JSON.parse(localStorage.getItem('sekkotsu_pat_marks') || '{}'),
   };
   const json = JSON.stringify(data, null, 2);
   const blob = new Blob([json], {type:'application/json'});
@@ -3213,6 +3252,8 @@ function restoreData(event){
       localStorage.setItem('sekkotsu_day_order', JSON.stringify(data.dayOrder || {}));
       localStorage.setItem('sekkotsu_reservations', JSON.stringify(data.reservations || []));
       localStorage.setItem('sekkotsu_rece_received', JSON.stringify(data.receRcv || {}));
+      if(data.receExtra)localStorage.setItem('sekkotsu_rece_extra', JSON.stringify(data.receExtra));
+      if(data.patMarks)localStorage.setItem('sekkotsu_pat_marks', JSON.stringify(data.patMarks));
       // メモリ上のデータも更新
       records   = data.records   || [];
       patients  = data.patients  || [];

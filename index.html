@@ -405,6 +405,7 @@
   <h1>🏥 窓口管理</h1>
   <span class="today" id="headerDate"></span>
 </header>
+<div id="backupBanner" style="display:none;align-items:center;gap:8px;background:#c0392b;color:#fff;padding:10px 14px;font-size:14px"></div>
 <div class="tabs">
   <div class="tab active" onclick="switchTab('input')">カルテ</div>
   <div class="tab" onclick="switchTab('summary')">集計</div>
@@ -531,6 +532,8 @@
     <div class="backup-row">
       <button class="btn-primary" style="flex:1" onclick="backupData()">📤 バックアップを保存</button>
     </div>
+    <div id="lastBackupInfo" style="font-size:12px;color:var(--ink-light);margin-top:6px"></div>
+    <div style="font-size:12px;color:var(--ink-light);margin-top:4px;line-height:1.6">保存先は「"ファイル"に保存」→ iCloud Drive がおすすめ（iPhoneをなくしても残ります）</div>
     <div class="backup-row" style="margin-top:8px">
       <label class="file-input-label" for="restoreFileInput">📥 バックアップから復元</label>
       <input type="file" id="restoreFileInput" accept="application/json" style="display:none" onchange="restoreData(event)">
@@ -883,6 +886,7 @@
 const REC_KEY='sekkotsu_records',PAT_KEY='sekkotsu_patients',RST_KEY='sekkotsu_resets',APPT_KEY='sekkotsu_appts',KARTE_KEY='sekkotsu_karte',BILLING_KEY='sekkotsu_billing';
 // ブラウザにデータを勝手に消さないよう頼む（対応ブラウザのみ）
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();}catch(e){}
+setTimeout(function(){try{renderBackupBanner();}catch(e){}},300);
 let records  =JSON.parse(localStorage.getItem(REC_KEY)||'[]');
 const INITIAL_PATIENTS=[
   {id:1,num:'1',name:'二葉',insurance:'協会1',memo:'',freq:''},
@@ -3217,15 +3221,42 @@ function backupData(){
     receExtra: JSON.parse(localStorage.getItem('sekkotsu_rece_extra') || '{}'),
     patMarks: JSON.parse(localStorage.getItem('sekkotsu_pat_marks') || '{}'),
   };
-  const json = JSON.stringify(data, null, 2);
-  const blob = new Blob([json], {type:'application/json'});
-  const url  = URL.createObjectURL(blob);
-  const a    = document.createElement('a');
+  // 取りこぼしが無いよう、sekkotsu_ で始まるデータは全部そのまま入れておく
+  data.all={};
+  for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.indexOf('sekkotsu_')===0&&BACKUP_SKIP.indexOf(k)===-1)data.all[k]=localStorage.getItem(k);}
+  const json = JSON.stringify(data);
   const date = new Date();
-  const fname = '窓口管理バックアップ_'+date.getFullYear()+String(date.getMonth()+1).padStart(2,'0')+String(date.getDate()).padStart(2,'0')+'.json';
-  a.href = url; a.download = fname; a.click();
-  URL.revokeObjectURL(url);
-  showToast('✓ バックアップを保存しました');
+  const fname = '窓口管理バックアップ_'+date.getFullYear()+String(date.getMonth()+1).padStart(2,'0')+String(date.getDate()).padStart(2,'0')+'_'+String(date.getHours()).padStart(2,'0')+String(date.getMinutes()).padStart(2,'0')+'.json';
+  var done=function(){localStorage.setItem(LAST_BACKUP_KEY,new Date().toISOString());renderBackupBanner();showToast('✓ バックアップを保存しました');};
+  var download=function(){
+    const blob = new Blob([json], {type:'application/json'});
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href = url; a.download = fname; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){URL.revokeObjectURL(url);},3000);
+    done();
+  };
+  // iPhone：共有シートから「"ファイル"に保存」（iCloud Drive）やLINEの自分宛てに送れる
+  try{
+    var file=new File([json],fname,{type:'application/json'});
+    if(navigator.canShare&&navigator.canShare({files:[file]})){
+      navigator.share({files:[file],title:fname}).then(done).catch(function(e){if(e&&e.name==='AbortError')return;download();});
+      return;
+    }
+  }catch(e){}
+  download();
+}
+const LAST_BACKUP_KEY='sekkotsu_last_backup';
+const BACKUP_SKIP=['sekkotsu_sch_undo','sekkotsu_pre_restore','sekkotsu_last_backup'];
+function renderBackupBanner(){
+  var el=document.getElementById('backupBanner');if(!el)return;
+  var last=localStorage.getItem(LAST_BACKUP_KEY),days=last?Math.floor((Date.now()-new Date(last).getTime())/86400000):null;
+  var info=document.getElementById('lastBackupInfo');
+  if(info)info.textContent=last?'最後のバックアップ：'+new Date(last).toLocaleString('ja-JP')+'（'+(days?days+'日前':'今日')+'）':'まだバックアップしていません';
+  if(last&&days<3){el.style.display='none';return;}
+  el.style.display='flex';
+  el.innerHTML='<span style="flex:1">💾 '+(last?'最後のバックアップから<b>'+days+'日</b>たっています':'まだ<b>バックアップしていません</b>')+'</span>'+
+    '<button type="button" onclick="backupData()" style="padding:8px 12px;border:none;border-radius:8px;background:#fff;color:#c0392b;font-weight:700;font-size:14px;cursor:pointer;white-space:nowrap">今すぐ保存</button>';
 }
 
 function restoreData(event){
@@ -3236,7 +3267,14 @@ function restoreData(event){
     try {
       const data = JSON.parse(e.target.result);
       if(!data.version) throw new Error('形式が違います');
-      if(!confirm('現在のデータをバックアップのデータで上書きします。よろしいですか？')) return;
+      pageDialog('今のデータを、このバックアップ（'+(data.exportedAt?new Date(data.exportedAt).toLocaleString('ja-JP'):'日時不明')+'）の内容に置き換えます。\n\n※ 念のため、今のデータはこのiPhoneの中に控えておきます。\n\n復元しますか？','復元する',function(){ try{
+      var snap={};for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(k&&k.indexOf('sekkotsu_')===0&&BACKUP_SKIP.indexOf(k)===-1)snap[k]=localStorage.getItem(k);}
+      try{localStorage.setItem('sekkotsu_pre_restore',JSON.stringify({at:new Date().toISOString(),all:snap}));}catch(e2){}
+      if(data.all){
+        Object.keys(data.all).forEach(function(k){if(k.indexOf('sekkotsu_')===0)localStorage.setItem(k,data.all[k]);});
+        localStorage.setItem(LAST_BACKUP_KEY,new Date().toISOString());
+        showToast('✓ 復元しました！');setTimeout(function(){location.reload();},600);return;
+      }
       localStorage.setItem('sekkotsu_records',   JSON.stringify(data.records   || []));
       localStorage.setItem('sekkotsu_patients',  JSON.stringify(data.patients  || []));
       localStorage.setItem('sekkotsu_resets',    JSON.stringify(data.resets    || {}));
@@ -3273,8 +3311,9 @@ function restoreData(event){
       showToast('✓ 復元しました！');
       renderToday();
       renderPatients();
+      }catch(e3){pageDialog('復元に失敗しました：'+e3.message);} });
     } catch(err) {
-      alert('読み込みに失敗しました。正しいバックアップファイルを選んでください。');
+      pageDialog('読み込みに失敗しました。正しいバックアップファイルを選んでください。');
     }
     event.target.value = '';
   };

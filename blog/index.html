@@ -578,6 +578,12 @@ async function genImgPrompt(a){
 function showOv(){$('#ov').classList.add('on');}
 function closeOv(){$('#ov').classList.remove('on');}
 $('#ov').onclick=e=>{if(e.target.id==='ov')closeOv();};
+// スマホでキーボードが入力欄を隠すのを防ぐ：フォーカスした入力欄を見える位置へ
+$('#sheet').addEventListener('focusin',e=>{
+  if(e.target.matches&&e.target.matches('input,textarea')){
+    setTimeout(()=>{try{e.target.scrollIntoView({block:'center'});}catch(_){}} ,250);
+  }
+});
 $('#addTopic').onclick=()=>openTopic(null);
 $('#searchTopic').onclick=()=>searchTopics();
 $('#addArticle').onclick=()=>openArticle(null);

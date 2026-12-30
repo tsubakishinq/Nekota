@@ -422,16 +422,24 @@ function buildDiscussPrimer(t){
   return `${AXIS}\n\nあなたは院長のブログ相談相手です。次のネタについて、記事を書く前の方向性を一緒に詰めます。短く具体的に答え、必要なら逆に質問してください。長文は避ける（基本3〜5行）。\n【ネタ】${t.sym}\n狙うキーワード：${t.kw}\nタイトル案：${t.title}\n${t.deep?'【深掘りメモ】\n'+t.deep:''}`;
 }
 async function sendDiscuss(t){
-  const inp=$('#dd_in'),msg=(inp.value||'').trim();if(!msg)return;
+  const inp=$('#dd_in'),btn=$('#dd_send'),msg=(inp.value||'').trim();if(!msg)return;
+  // 押した瞬間に反応：入力を消し、キーボードを閉じ、吹き出し＋「考えています」を即表示
+  inp.value='';try{inp.blur();}catch(_){}
+  t.chat=t.chat||[];t.chat.push({role:'user',content:msg});
+  renderChat(t,{role:'assistant',content:'🤔 考えています…（20秒ほど）'});
+  if(btn){btn.disabled=true;btn.textContent='…';}
+  const done=(txt)=>{t.chat.push({role:'assistant',content:txt});save(K_T,topics);renderChat(t);if(btn){btn.disabled=false;btn.textContent='送信';}};
   const s=await getSample();
-  if(!s){toast('このリンク外では相談が使えません');return;}
-  inp.value='';t.chat=t.chat||[];t.chat.push({role:'user',content:msg});renderChat(t,{role:'assistant',content:'…'});
+  if(!s){done('（この環境では相談が使えません。公開リンクで開いてください）');return;}
   const input=[{role:'user',content:buildDiscussPrimer(t)},{role:'assistant',content:'はい、一緒に詰めましょう。'},...t.chat];
   let acc='';
-  try{const r=await s(input,{modelTier:'default',onText:({text})=>{acc=text;renderChat(t,{role:'assistant',content:acc||'…'});}});
-    t.chat.push({role:'assistant',content:(r&&r.text)||acc||'（返信なし）'});}
-  catch(e){t.chat.push({role:'assistant',content:'（うまく返せませんでした。もう一度どうぞ）'});}
-  save(K_T,topics);renderChat(t);
+  try{
+    const r=await s(input,{modelTier:'default',cache:false,onText:({text})=>{acc=text;renderChat(t,{role:'assistant',content:acc||'🤔 考えています…'});}});
+    done((r&&r.text)||acc||'（返信がありませんでした。もう一度どうぞ）');
+  }catch(e){
+    const c=e&&e.code;
+    done(c==='rate_limited'?'（混み合っています。少し待ってもう一度）':c==='not_granted'?'（Claudeの使用許可が必要です。許可してからもう一度）':'（うまく返せませんでした。もう一度どうぞ）');
+  }
 }
 async function genDeep(t){
   const note=$('#dd_note'),go=$('#dd_go'),ta=$('#dd_body');

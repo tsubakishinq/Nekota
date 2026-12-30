@@ -405,7 +405,6 @@ function deepDive(id){
   showOv();renderChat(t);
   $('#dd_go').onclick=()=>genDeep(t);
   $('#dd_save').onclick=()=>{t.deep=$('#dd_body').value.trim();save(K_T,topics);renderTopics();toast('保存しました');};
-  $('#dd_send').onmousedown=e=>e.preventDefault(); // 入力のフォーカスを奪わずクリックを確実に
   $('#dd_send').onclick=()=>sendDiscuss(t);
   $('#dd_write').onclick=()=>{t.deep=$('#dd_body').value.trim();save(K_T,topics);renderTopics();writeArticle(t.id);};
 }
@@ -420,7 +419,8 @@ function buildDiscussPrimer(t){
   return `${AXIS}\n\nあなたは院長のブログ相談相手です。次のネタについて、記事を書く前の方向性を一緒に詰めます。短く具体的に答え、必要なら逆に質問してください。長文は避ける（基本3〜5行）。\n【ネタ】${t.sym}\n狙うキーワード：${t.kw}\nタイトル案：${t.title}\n${t.deep?'【深掘りメモ】\n'+t.deep:''}`;
 }
 async function sendDiscuss(t){
-  const inp=$('#dd_in'),btn=$('#dd_send'),msg=(inp.value||'').trim();if(!msg)return;
+  const inp=$('#dd_in'),btn=$('#dd_send'),msg=(inp.value||'').trim();
+  if(!msg){toast('相談したいことを入力してから送ってください');try{inp.focus();}catch(_){}return;}
   // 押した瞬間に反応：入力を消し、キーボードを閉じ、吹き出し＋「考えています」を即表示
   inp.value='';try{inp.blur();}catch(_){}
   t.chat=t.chat||[];t.chat.push({role:'user',content:msg});

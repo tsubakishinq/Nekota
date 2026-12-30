@@ -396,10 +396,8 @@ function deepDive(id){
     <p class="mut" id="dd_note"></p>
     <label>相談（ここで方向性を練る）</label>
     <div id="dd_chat" class="chatlog"></div>
-    <div style="display:flex;gap:6px">
-      <input id="dd_in" style="flex:1;min-width:0" placeholder="気になる点・方向性を書いて送信">
-      <button class="btn" id="dd_send" style="flex:0 0 auto">送信</button>
-    </div>
+    <textarea id="dd_in" style="min-height:60px" placeholder="気になる点・方向性を書いて「相談を送る」"></textarea>
+    <button class="btn" id="dd_send" style="width:100%;margin-top:6px;justify-content:center">💬 相談を送る</button>
     <div class="actions" style="margin-top:12px">
       <button class="btn ghost" onclick="closeOv()">閉じる</button>
       <button class="btn" id="dd_write" style="flex:1;background:#6a4c9c">✍️ この内容で記事を書く →</button>
@@ -407,8 +405,8 @@ function deepDive(id){
   showOv();renderChat(t);
   $('#dd_go').onclick=()=>genDeep(t);
   $('#dd_save').onclick=()=>{t.deep=$('#dd_body').value.trim();save(K_T,topics);renderTopics();toast('保存しました');};
+  $('#dd_send').onmousedown=e=>e.preventDefault(); // 入力のフォーカスを奪わずクリックを確実に
   $('#dd_send').onclick=()=>sendDiscuss(t);
-  $('#dd_in').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();sendDiscuss(t);}});
   $('#dd_write').onclick=()=>{t.deep=$('#dd_body').value.trim();save(K_T,topics);renderTopics();writeArticle(t.id);};
 }
 function renderChat(t,extra){

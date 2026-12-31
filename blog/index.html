@@ -125,7 +125,8 @@
         <li><b>貯める</b>：いいネタを「ネタ帳」に追加して状態管理</li>
         <li><b>練る</b>：「💡ネタを練る」→「深掘りする」で下調べ → その下の<b>相談（チャット）</b>でClaudeと方向性を固める</li>
         <li><b>書く</b>：「✍️この内容で記事を書く」→ ブログ／GBP／Instagramを<b>複数えらんでまとめて生成</b>。全部「記事ストック」に下書き保存（この公開リンク限定）</li>
-        <li><b>記録</b>：「記事ストックに保存」。公開したら状態を公開済みに</li>
+        <li><b>仕上げる</b>：記事ストックの「💬練る」で、本文を相談しながら書き直し（もっと短く／導入をやわらかく／セルフケアを3つに 等）</li>
+        <li><b>記録</b>：公開したら状態を公開済みに。「書き出し」でバックアップも取れます</li>
       </ol>
       <h3>ボタンが使えないとき（サイト版など）</h3>
       <p class="mut">「✍️記事を書く」はこの公開リンク限定です。使えない環境では、カードの「📋コピー」を押すと下の文が入るので、チャットのClaudeに貼ってください。</p>
@@ -514,13 +515,72 @@ function renderArticles(){
     ${a.topic?`<div class="row"><b>ネタ</b> ${esc(a.topic)}</div>`:''}
     <pre class="copybox">${esc((a.body||'').slice(0,300))}${(a.body||'').length>300?'…':''}</pre>
     <div class="cardfoot">
-      <button class="btn sm" onclick="copyArticle('${a.id}')">📋 本文コピー</button>
+      <button class="btn sm" onclick="refineArticle('${a.id}')" style="background:#6a4c9c">💬 練る（相談で直す）</button>
+      <button class="btn sub sm" onclick="copyArticle('${a.id}')">📋 本文コピー</button>
       <button class="btn sub sm" onclick="imgPrompt('${a.id}')">🎨 画像プロンプト</button>
       <button class="btn sub sm" onclick="editArticle('${a.id}')">編集</button>
       <button class="btn ghost sm" onclick="delArticle('${a.id}')">削除</button>
     </div></div>`).join('');
 }
 function copyArticle(id){const a=articles.find(x=>x.id===id);if(a)copy(a.body||'');}
+// ===== 記事を「練る」：相談しながら本文を直す =====
+function refineArticle(id){
+  const a=articles.find(x=>x.id===id);if(!a)return;
+  $('#sheet').innerHTML=`<h2>💬 記事を練る</h2>
+    <p class="mut">${esc(a.title||'(無題)')}　<span class="mediapill">${a.media}</span></p>
+    <label>本文（相談で書き直されます。手直しもOK）</label>
+    <textarea id="rf_body" style="min-height:180px">${esc(a.body||'')}</textarea>
+    <div class="actions"><button class="btn" id="rf_save">本文を保存</button></div>
+    <label>相談（例：もっと短く／導入をやわらかく／セルフケアを3つに／関西弁を少し）</label>
+    <div id="rf_chat" class="chatlog"></div>
+    <textarea id="rf_in" style="min-height:60px" placeholder="どう直したいか書いて「相談して直す」"></textarea>
+    <button class="btn" id="rf_send" style="width:100%;margin-top:6px;justify-content:center;background:#6a4c9c">💬 相談して直す</button>
+    <div class="actions" style="margin-top:12px">
+      <button class="btn ghost" onclick="closeOv()">閉じる</button>
+      <button class="btn" id="rf_copy" style="flex:1">📋 本文コピー</button>
+    </div>`;
+  showOv();renderRefineChat(a);
+  $('#rf_save').onclick=()=>{a.body=$('#rf_body').value;save(K_A,articles);renderArticles();toast('本文を保存しました');};
+  $('#rf_copy').onclick=()=>copy($('#rf_body').value||'');
+  $('#rf_send').onclick=()=>sendRefine(a);
+}
+function renderRefineChat(a,extra){
+  const log=$('#rf_chat');if(!log)return;
+  const msgs=(a.chat||[]).slice();if(extra)msgs.push(extra);
+  if(msgs.length===0){log.innerHTML='<div class="mut" style="padding:4px">直したいことを書いて送ると、Claudeが本文を書き直して上の本文に反映します。</div>';return;}
+  log.innerHTML=msgs.map(m=>`<div class="msg ${m.role==='user'?'u':'a'}"><div class="b">${esc(m.content)}</div></div>`).join('');
+  log.scrollTop=log.scrollHeight;
+}
+function buildRefinePrompt(a,body,instruction){
+  return `${AXIS}\n\n次の「${a.media}」記事を、指示に沿って書き直してください。守ること（上のルール）は厳守し、媒体の形式・長さの目安は保ちます。\n【指示】${instruction}\n【いまの本文】\n${body}\n\n書き直した本文「だけ」を出力してください（前置き・説明・コメントは不要）。`;
+}
+async function sendRefine(a){
+  const inp=$('#rf_in'),btn=$('#rf_send'),ta=$('#rf_body'),msg=(inp.value||'').trim();
+  if(!msg){toast('どう直したいかを入力してから送ってください');try{inp.focus();}catch(_){}return;}
+  inp.value='';try{inp.blur();}catch(_){}
+  a.chat=a.chat||[];a.chat.push({role:'user',content:msg});
+  if(btn){btn.disabled=true;btn.textContent='…';}
+  let started=Date.now(),gotText=false;
+  const tick=()=>{if(!gotText)renderRefineChat(a,{role:'assistant',content:`🤔 直しています…（${Math.round((Date.now()-started)/1000)}秒）`});};
+  tick();const timer=setInterval(tick,1000);
+  const finish=(note,newBody)=>{clearInterval(timer);if(newBody!=null){a.body=newBody;if(ta)ta.value=newBody;}a.chat.push({role:'assistant',content:note});save(K_A,articles);renderRefineChat(a);renderArticles();if(btn){btn.disabled=false;btn.textContent='💬 相談して直す';}};
+  const s=await getSample();
+  if(!s){finish('（この環境では相談が使えません。公開リンクで開いてください）');return;}
+  const ctl=new AbortController(),killer=setTimeout(()=>{try{ctl.abort();}catch(_){}} ,120000);
+  const base=(ta&&ta.value)||a.body||'';
+  let acc='';
+  try{
+    const r=await s(buildRefinePrompt(a,base,msg),{modelTier:'default',cache:false,signal:ctl.signal,onText:({text})=>{gotText=true;acc=text;if(ta)ta.value=text;}});
+    clearTimeout(killer);
+    const nb=((r&&r.text)||acc||'').trim();
+    if(!nb){finish('（うまく直せませんでした。もう一度どうぞ）');}
+    else finish('✅ 本文を直しました（上の本文に反映）',nb);
+  }catch(e){
+    clearTimeout(killer);
+    const c=e&&e.code;
+    finish(c==='cancelled'?'（時間がかかりすぎました。短めの指示でもう一度）':c==='rate_limited'?'（混み合っています。少し待ってもう一度）':c==='not_granted'?'（Claudeの使用許可が必要です）':'（うまく直せませんでした：'+(c||'不明')+'）');
+  }
+}
 function delArticle(id){confirmSheet('この記事を削除しますか？',()=>{articles=articles.filter(x=>x.id!==id);save(K_A,articles);renderArticles();toast('削除しました');});}
 function editArticle(id){openArticle(articles.find(x=>x.id===id));}
 function openArticle(a){
